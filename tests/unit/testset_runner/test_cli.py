@@ -568,6 +568,8 @@ def test_run_conversations_report(monkeypatch, tmp_path: Path, capsys) -> None:
         "  clarification: 66.7% (3 scored turns)",
         "  follow-up-year: 100.0% (3 scored turns)",
         "Turns with ungrounded figures: 2",
+        "Briefing: not recorded",
+        "Briefing fingerprint: not recorded",
         "Retry policy: max_attempts=3, waits 2.0s x2.0 (cap 60.0s)",
         "Text matching: not recorded",
         "History limit: 16000 characters; prompt: v3",
@@ -615,3 +617,115 @@ def test_009_run_conversations_passes_the_answerers_text_matching(
     assert args.func(args) == 0
     answerer = captured_kwargs["answerer"]
     assert captured_kwargs["text_matching"] is answerer.text_matching  # type: ignore[attr-defined]
+
+
+# --- 011: --briefing-* flags, report and compare lines -----------------------------------
+
+
+def _invoke_run_capturing_answerer(monkeypatch, tmp_path: Path, extra: list[str]) -> tuple[int, dict]:
+    for var in ("QA_AGENT_BASE_URL", "QA_AGENT_API_KEY", "QA_AGENT_MAX_ATTEMPTS"):
+        monkeypatch.delenv(var, raising=False)
+    captured: dict[str, object] = {}
+
+    def fake_run_testset(testset_path, target, *, answerer, store, **kwargs):
+        captured["answerer"] = answerer
+        return _fake_run(target).model_copy(update={"briefing": answerer.briefing_config})
+
+    monkeypatch.setattr(cli_module, "run_testset", fake_run_testset)
+    args = build_parser().parse_args(
+        ["run", "--testset", "t.json", "--model", "m", "--out-dir", str(tmp_path), *extra]
+    )
+    return args.func(args), captured
+
+
+BRIEFING_FLAGS = [
+    "--briefing-source", "structured", "--briefing-root", "data/briefings", "--briefing-renderer", "markdown",
+]
+
+
+def test_011_run_briefing_flags_configure_the_answerer_and_print_the_briefing_line(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    from qa_agent.models import BriefingConfig
+
+    exit_code, captured = _invoke_run_capturing_answerer(monkeypatch, tmp_path, BRIEFING_FLAGS)
+
+    assert exit_code == 0
+    assert captured["answerer"].briefing_config == BriefingConfig(  # type: ignore[attr-defined]
+        source="structured", renderer="markdown", root="data/briefings"
+    )
+    lines = capsys.readouterr().out.splitlines()
+    assert "Briefing: source=structured renderer=markdown root=data/briefings" in lines
+
+
+def test_011_run_briefing_flags_override_env_vars(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("QA_BRIEFING_SOURCE", "markdown")
+    monkeypatch.setenv("QA_BRIEFING_RENDERER", "yaml")
+    _, captured = _invoke_run_capturing_answerer(monkeypatch, tmp_path, ["--briefing-source", "structured"])
+    config = captured["answerer"].briefing_config  # type: ignore[attr-defined]
+    assert (config.source, config.renderer) == ("structured", "yaml")
+
+
+def test_011_run_without_flags_uses_env_vars_then_defaults(monkeypatch, tmp_path: Path, capsys) -> None:
+    for var in ("QA_BRIEFING_SOURCE", "QA_BRIEFING_ROOT", "QA_BRIEFING_RENDERER"):
+        monkeypatch.delenv(var, raising=False)
+    _invoke_run_capturing_answerer(monkeypatch, tmp_path, [])
+    assert "Briefing: source=markdown renderer=none root=data/briefings_markdown" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra", [["--briefing-source", "json"], ["--briefing-renderer", "html"]], ids=["source", "renderer"]
+)
+def test_011_unknown_briefing_flag_value_exits_before_any_question(monkeypatch, tmp_path: Path, extra) -> None:
+    with pytest.raises(SystemExit) as info:
+        _invoke_run_capturing_answerer(monkeypatch, tmp_path, extra)
+    assert info.value.code == 2
+
+
+def test_011_unknown_briefing_env_value_exits_1_before_any_question(monkeypatch, tmp_path: Path, capsys) -> None:
+    monkeypatch.setenv("QA_BRIEFING_SOURCE", "json")
+    exit_code, captured = _invoke_run_capturing_answerer(monkeypatch, tmp_path, [])
+    assert exit_code == 1
+    assert captured == {}
+    assert "invalid briefing setting" in capsys.readouterr().err
+
+
+def test_011_run_conversations_accepts_briefing_flags_and_prints_the_line(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    from qa_agent.models import BriefingConfig
+
+    monkeypatch.setenv("QA_AGENT_MODEL", "m")
+    monkeypatch.delenv("QA_AGENT_HISTORY_CHAR_LIMIT", raising=False)
+    exit_code, captured = _invoke_conversations(monkeypatch, tmp_path, BRIEFING_FLAGS)
+
+    assert exit_code == 0
+    assert captured["answerer"].briefing_config == BriefingConfig(  # type: ignore[attr-defined]
+        source="structured", renderer="markdown", root="data/briefings"
+    )
+    assert "Briefing: not recorded" in capsys.readouterr().out  # the fake run records none
+
+
+def test_011_compare_prints_each_runs_briefing_and_whether_it_differs(
+    monkeypatch, capsys
+) -> None:
+    from qa_agent.models import BriefingConfig
+
+    structured = BriefingConfig(source="structured", renderer="yaml", root="data/briefings")
+    comparison = RunComparison(
+        run_a=TargetConfiguration(model_name="a"),
+        run_b=TargetConfiguration(model_name="b"),
+        entries=[],
+        summary={},
+        briefing_a=None,
+        briefing_b=structured,
+        briefing_config_differ=True,
+    )
+    monkeypatch.setattr(cli_module, "compare_runs", lambda a, b, *, store: comparison)
+    args = build_parser().parse_args(["compare", "a.json", "b.json"])
+
+    assert args.func(args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "Run A briefing: not recorded" in lines
+    assert "Run B briefing: source=structured renderer=yaml root=data/briefings" in lines
+    assert "Briefing configuration differs: yes" in lines

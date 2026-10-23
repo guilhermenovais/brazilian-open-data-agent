@@ -14,15 +14,23 @@ attempts per question, 1 disables retries; 006 contracts/cli.md), `--prompt-vers
 (conversation turns always use the `v3` prompt), plus `--history-char-limit`
 (QA_AGENT_HISTORY_CHAR_LIMIT, default 16000). One value configures both the answerer and
 the run record, so the recorded `history_turns_used` is what the model actually received.
+
+Both run commands take `--briefing-source {markdown,structured}`, `--briefing-root PATH` and
+`--briefing-renderer {yaml,markdown}` (QA_BRIEFING_SOURCE/_ROOT/_RENDERER; 011
+contracts/briefing-sources-and-rendering.md), recorded on the run and printed in its report.
 """
 
 import argparse
 import os
 import sys
 
+from pydantic import ValidationError
+
 from data_access.text_matching import TextMatchingConfig
 from qa_agent.answerer import QaAgentQuestionAnswerer
 from qa_agent.exceptions import UnknownPromptVersionError
+from qa_agent.models import BriefingConfig
+from qa_agent.settings import BriefingSettings, briefing_settings_from
 from testset_runner.comparator import compare_runs
 from testset_runner.conversation_runner import run_conversations
 from testset_runner.exceptions import IncompatibleRunsError, RunLoadError, TestsetLoadError
@@ -46,11 +54,14 @@ def _run(args: argparse.Namespace) -> int:
         return 1
     retry_policy = RetryPolicy(max_attempts=max_attempts)
     prompt_version = args.prompt_version or os.environ.get("QA_AGENT_PROMPT_VERSION")
+    briefing = _briefing_settings(args)
+    if briefing is None:
+        return 1
 
     # Built before the testset is loaded, so an unknown prompt version fails fast.
     try:
         answerer = QaAgentQuestionAnswerer(
-            model, base_url, api_key=api_key, prompt_version=prompt_version
+            model, base_url, api_key=api_key, prompt_version=prompt_version, briefing=briefing
         )
     except UnknownPromptVersionError as exc:
         print(f"Error: {exc}.", file=sys.stderr)
@@ -90,6 +101,7 @@ def _run(args: argparse.Namespace) -> int:
             f"({cat_summary.total_questions} questions)"
         )
     print(f"Prompt version: {_or_not_recorded(run.target.prompt_version)}")
+    print(f"Briefing: {_describe_briefing(run.briefing)}")
     print(f"Briefing fingerprint: {_describe_fingerprints(run.briefing_fingerprints)}")
     print(f"Retry policy: {_describe_policy(run.retry_policy)}")
     print(f"Text matching: {_describe_text_matching(run.text_matching)}")
@@ -128,6 +140,9 @@ def _run_conversations(args: argparse.Namespace) -> int:
         print("Error: --history-char-limit must be an integer >= 0.", file=sys.stderr)
         return 1
     retry_policy = RetryPolicy(max_attempts=max_attempts)
+    briefing = _briefing_settings(args)
+    if briefing is None:
+        return 1
 
     target = TargetConfiguration(model_name=model, base_url=base_url)
     answerer = QaAgentQuestionAnswerer(
@@ -135,6 +150,7 @@ def _run_conversations(args: argparse.Namespace) -> int:
         target.base_url,
         api_key=api_key,
         history_char_limit=history_char_limit,
+        briefing=briefing,
     )
     store = JsonFileConversationRunStore(args.out_dir)
 
@@ -170,6 +186,8 @@ def _run_conversations(args: argparse.Namespace) -> int:
             f"({cat_summary.scored_turns} scored turns)"
         )
     print(f"Turns with ungrounded figures: {summary.turns_with_ungrounded_figures}")
+    print(f"Briefing: {_describe_briefing(run.briefing)}")
+    print(f"Briefing fingerprint: {_describe_fingerprints(run.briefing_fingerprints)}")
     print(f"Retry policy: {_describe_policy(run.retry_policy)}")
     print(f"Text matching: {_describe_text_matching(run.text_matching)}")
     print(f"History limit: {run.history_char_limit} characters; prompt: {run.prompt_version}")
@@ -179,6 +197,24 @@ def _run_conversations(args: argparse.Namespace) -> int:
 
 _DEFAULT_MAX_ATTEMPTS = "3"
 _DEFAULT_HISTORY_CHAR_LIMIT = "16000"
+
+
+def _briefing_settings(args: argparse.Namespace) -> BriefingSettings | None:
+    """The run's `BriefingSettings` (flag > env > default), or `None` after printing why an
+    env var value is invalid. Unknown flag values are already rejected by argparse."""
+    try:
+        return briefing_settings_from(
+            source=args.briefing_source, root=args.briefing_root, renderer=args.briefing_renderer
+        )
+    except ValidationError as exc:
+        print(f"Error: invalid briefing setting — {exc}", file=sys.stderr)
+        return None
+
+
+def _describe_briefing(config: BriefingConfig | None) -> str:
+    if config is None:
+        return "not recorded"
+    return f"source={config.source} renderer={config.renderer or 'none'} root={config.root}"
 
 
 def _parse_max_attempts(raw: str) -> int | None:
@@ -266,6 +302,9 @@ def _compare(args: argparse.Namespace) -> int:
         print(f"  briefing fingerprint: {_describe_fingerprints(fingerprints)}")
     differ = "yes" if comparison.briefing_fingerprints_differ else "no"
     print(f"Briefing fingerprints differ: {differ}")
+    for label, briefing in (("A", comparison.briefing_a), ("B", comparison.briefing_b)):
+        print(f"Run {label} briefing: {_describe_briefing(briefing)}")
+    print(f"Briefing configuration differs: {'yes' if comparison.briefing_config_differ else 'no'}")
     print()
     for transition, count in sorted(comparison.summary.items()):
         print(f"  {transition}: {count}")
@@ -274,6 +313,13 @@ def _compare(args: argparse.Namespace) -> int:
         if entry.transition in ("newly_passing", "newly_failing"):
             print(f"  [{entry.transition}] n={entry.n}: {entry.question}")
     return 0
+
+
+def add_briefing_arguments(parser: argparse.ArgumentParser) -> None:
+    """`--briefing-source/--briefing-root/--briefing-renderer` (011 contracts)."""
+    parser.add_argument("--briefing-source", choices=["markdown", "structured"])
+    parser.add_argument("--briefing-root")
+    parser.add_argument("--briefing-renderer", choices=["yaml", "markdown"])
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -287,6 +333,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--api-key")
     run_parser.add_argument("--max-attempts")
     run_parser.add_argument("--prompt-version")
+    add_briefing_arguments(run_parser)
     run_parser.add_argument("--out-dir", default="data/testset_runs")
     run_parser.set_defaults(func=_run)
 
@@ -297,6 +344,7 @@ def build_parser() -> argparse.ArgumentParser:
     conversations_parser.add_argument("--api-key")
     conversations_parser.add_argument("--max-attempts")
     conversations_parser.add_argument("--history-char-limit")
+    add_briefing_arguments(conversations_parser)
     conversations_parser.add_argument("--out-dir", default="data/conversation_runs")
     conversations_parser.set_defaults(func=_run_conversations)
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Literal
 
 from data_access.text_matching import TextMatchingConfig
-from qa_agent.answerer import ConversationalAnswerer
+from qa_agent.answerer import ConversationalAnswerer, briefing_config_of
 from qa_agent.capabilities import CONVERSATION_PROMPT_VERSION
 from qa_agent.conversation import ConversationContext, ConversationTurn, fit_history
 from qa_agent.models import FailureDetail, QuestionAnsweringResult
@@ -62,11 +62,15 @@ def run_conversations(
     Every conversation starts from an empty history (SC-005), and every turn is a fresh
     `answer_turn` call, hence a fresh step budget (FR-009). An errored turn does not stop
     its conversation: its failure text goes into the history, as it would in the chat.
+
+    The answerer's briefing configuration (`briefing_config_of`) is recorded next to the
+    sorted distinct fingerprints of the briefings the turns used (011 FR-010).
     """
     testset = ConversationTestsetLoader().load(testset_path)
     run_id = datetime.now(timezone.utc).strftime(_RUN_ID_FORMAT)
 
     results: list[ConversationResult] = []
+    fingerprints: set[str] = set()
     for conversation in testset.conversations:
         history: list[ConversationTurn] = []
         turn_results: list[TurnResult] = []
@@ -79,6 +83,8 @@ def run_conversations(
             result, attempts, failed_attempts = _ask_with_retry(
                 lambda: answerer.answer_turn(turn.message, context), retry_policy, sleep
             )
+            if result.briefing_fingerprint:
+                fingerprints.add(result.briefing_fingerprint)
             turn_results.append(
                 _turn_result(
                     k,
@@ -111,6 +117,8 @@ def run_conversations(
         results=results,
         summary=_summarize(results),
         text_matching=text_matching,
+        briefing_fingerprints=sorted(fingerprints),
+        briefing=briefing_config_of(answerer),
     )
     store.save(run)
     return run

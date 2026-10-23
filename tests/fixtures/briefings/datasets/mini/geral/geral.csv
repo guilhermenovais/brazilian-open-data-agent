@@ -1,0 +1,21 @@
+id_fato,nome_unidade,ano,codigo,valor_empenhado,valor_pago
+20,Ministério Beta,2014,012,2750.25,2700
+19,Ministério Beta,2014,001,1000,950
+18,Agência Alfa,2014,020,450,450
+17,Agência Alfa,2014,012,3300,3000
+16,Ministério Beta,2013,001,2200,2000
+15,Ministério Beta,2013,020,1300,1300
+14,Agência Alfa,2013,012,1100,1000
+13,Agência Alfa,2013,001,900,0
+12,Ministério Beta,2012,020,7000,6500
+11,Ministério Beta,2012,012,600,600
+10,Agência Alfa,2012,001,5000,5200
+9,Agência Alfa,2012,020,800,700
+8,Ministério Beta,2011,012,1200,1200
+7,Ministério Beta,2011,001,4000,3500
+6,Agência Alfa,2011,020,2500,2500
+5,Agência Alfa,2011,012,1000,900
+4,Ministério Beta,2010,001,3000,0
+3,Ministério Beta,2010,020,1500.50,1500.50
+2,Agência Alfa,2010,012,2000,1500
+1,Agência Alfa,2010,001,1000,1000

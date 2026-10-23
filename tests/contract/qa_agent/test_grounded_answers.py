@@ -1,7 +1,7 @@
 """Contract tests for US1 Acceptance Scenarios 1-3 (contracts/answering.md).
 
 Uses pydantic_ai.models.function.FunctionModel against the real
-data/briefings/orcamentos-aeb-csv.md briefing and data/datasets/orcamentos-aeb-csv
+data/briefings_markdown/orcamentos-aeb-csv.md briefing and data/datasets/orcamentos-aeb-csv
 dataset (mirroring tests/contract/dataset_selector/test_selection.py's
 REPO_ROOT/real-fixture pattern), driving the full answer_question flow via the
 private `_answer_with_selection` model-override seam (capabilities.py) so the run log
@@ -27,7 +27,7 @@ from qa_agent.run_log import JsonlRunLogger
 from qa_agent.settings import AgentSettings
 
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
-BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings"
+BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings_markdown"
 DATASETS_ROOT = REPO_ROOT / "data" / "datasets"
 DATASET_KEY = "orcamentos-aeb-csv"
 SOURCE_IDENTIFIER = "dados_gerais/tb_geral.csv"

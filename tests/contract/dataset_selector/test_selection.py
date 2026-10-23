@@ -14,7 +14,7 @@ from dataset_selector.selector import StaticDatasetSelector
 from dataset_selector.usage_log import JsonlSelectionLogger
 
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
-BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings"
+BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings_markdown"
 DATASETS_ROOT = REPO_ROOT / "data" / "datasets"
 
 

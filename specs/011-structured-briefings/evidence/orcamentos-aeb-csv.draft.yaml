@@ -1,0 +1,137 @@
+# Briefing estruturado — exemplo convertido de data/briefings/orcamentos-aeb-csv.md
+# Chaves alinhadas ao Apache Ossie (ex-OSI): name, description, ai_context,
+# datasets, fields, relationships, metrics. Extensões próprias marcadas com "# ext".
+# Origem de cada bloco: [perfil] = calculado por código; [llm] = inferido e revisável.
+
+version: "1"
+name: orcamentos-aeb-csv
+title: Execução orçamentária federal da AEB e do MCTIC, 2000–2019            # [llm]
+description: >-                                                                # [llm]
+  Valores anuais de dotação, empenho, liquidação e pagamento das ações
+  orçamentárias da Agência Espacial Brasileira e do MCTIC, de 2000 a 2019.
+ai_context:
+  synonyms: [orçamento da AEB, orçamento federal de ciência e tecnologia, execução orçamentária]  # [llm]
+  examples:                                                                     # [llm] também servem para descoberta
+    - Quanto a AEB pagou em 2010?
+    - Qual programa teve a maior dotação no MCTIC em 2015?
+    - Como evoluiu o valor empenhado pela AEB entre 2000 e 2019?
+
+coverage:                                                                       # ext
+  grain: uma linha = valor de uma ação, em um programa, de uma unidade, em um ano   # [llm]
+  period: {field: data_ano, min: 2000, max: 2019, granularity: ano}              # [perfil]
+  entities: [Agência Espacial Brasileira, "Ministério da Ciência, Tecnologia, Inovações e Comunicações"]  # [perfil]
+  answers:                                                                      # [llm]
+    - dotação, empenho, liquidação ou pagamento por unidade, programa, ação e ano
+    - comparações e taxa de execução (pago vs. empenhado etc.)
+    - séries históricas, rankings e contagem de ações/programas distintos
+  cannot_answer:                                                                # [llm]
+    - outros órgãos, ministérios, estados ou municípios
+    - anos fora de 2000–2019
+    - granularidade mensal, por empenho, credor/fornecedor, fonte ou natureza de despesa
+    - valores corrigidos pela inflação (todos são nominais)
+    - motivos ou justificativas das variações
+
+datasets:
+  - name: tb_geral
+    source: dados_gerais/tb_geral.csv
+    role: primary                                                               # ext: use por padrão
+    csv: {delimiter: ",", quote: '"'}                                            # [perfil]
+    row_count: 438                                                              # [perfil]
+    primary_key: [id_orcamento]                                                 # [perfil]
+    description: Tabela única, já unida com todas as dimensões (nomes no lugar dos IDs).
+    ai_context:
+      instructions: >-
+        Use para filtrar, somar e agrupar por unidade, programa, ação ou ano.
+        Contém a mesma informação de dados_normalizados/, não dados complementares.
+    fields:
+      - name: id_orcamento
+        datatype: Integer
+        description: Identificador do registro (ano + unidade + programa + ação).
+      - name: data_ano
+        datatype: Integer
+        description: Exercício orçamentário do registro.
+        ai_context: {synonyms: [ano, exercício, ano fiscal, ano orçamentário]}
+      - name: nome_unidade
+        datatype: String
+        description: Unidade orçamentária (órgão) responsável.
+        distinct_count: 2                                                       # [perfil]
+        ai_context: {synonyms: [órgão, ministério, agência, unidade gestora, UO]}
+        value_synonyms:                                                         # ext: termo do cidadão -> valor armazenado
+          Agência Espacial Brasileira: [AEB]
+          "Ministério da Ciência, Tecnologia, Inovações e Comunicações": [MCTIC, MCTI, MCT, Ministério da Ciência]
+      - name: nome_programa
+        datatype: String
+        description: Programa orçamentário ao qual a ação pertence naquele ano.
+        distinct_count: 13                                                      # [perfil]
+        ai_context: {synonyms: [programa de governo, programa orçamentário]}
+      - name: nome_acao
+        datatype: String
+        description: Ação orçamentária específica.
+        distinct_count: 116                                                     # [perfil]
+        ai_context: {synonyms: [ação orçamentária, atividade, projeto, iniciativa]}
+      - name: dotacao_atual
+        datatype: Decimal
+        unit: BRL nominal, valor cheio (42750 = R$ 42.750,00)                   # ext
+        description: Dotação atual (valor autorizado) da ação no ano.
+        ai_context:
+          synonyms: [dotação, orçamento previsto, valor autorizado, crédito orçamentário]
+          instructions: "A descrição em metadados.csv usa redação própria da fonte; prefira esta."
+      - name: empenhado
+        datatype: Decimal
+        unit: BRL nominal
+        description: Valor empenhado (comprometido) para a ação no ano.
+        ai_context: {synonyms: [empenho, valor comprometido]}
+      - name: liquidado
+        datatype: Decimal
+        unit: BRL nominal
+        description: Valor liquidado (bem ou serviço entregue e verificado).
+        ai_context: {synonyms: [liquidação]}
+      - name: pago
+        datatype: Decimal
+        unit: BRL nominal
+        description: Valor efetivamente pago para a ação no ano.
+        ai_context: {synonyms: [gasto, gastou, pagamento, desembolso, execução financeira]}
+
+  - name: tb_orcamentos
+    source: dados_normalizados/tb_orcamentos.csv
+    role: secondary
+    same_as: tb_geral                                                           # ext: evita repetir o dicionário
+    description: Tabela fato com as quatro medidas e chaves estrangeiras (fk_acao, fk_programa, fk_unidade, fk_ano).
+    ai_context:
+      instructions: "Use só para perguntas sobre relação entre entidades (ex.: por quantos programas uma ação passou)."
+  - {name: tb_acoes, source: dados_normalizados/tb_acoes.csv, role: secondary, primary_key: [id_acao], row_count: 116}
+  - {name: tb_programas, source: dados_normalizados/tb_programas.csv, role: secondary, primary_key: [id_programa], row_count: 13}
+  - {name: tb_unidades_orcamentarias, source: dados_normalizados/tb_unidades_orcamentarias.csv, role: secondary, primary_key: [id_unidade], row_count: 2}
+  - {name: tb_anos, source: dados_normalizados/tb_anos.csv, role: secondary, primary_key: [id_ano], row_count: 20}
+
+relationships:                                                                  # [perfil] FKs validadas, sem órfãs
+  - {name: orcamento_acao, from: tb_orcamentos, to: tb_acoes, from_columns: [fk_acao], to_columns: [id_acao],
+     ai_context: "A relação ação↔programa muda com os anos: 34 das 116 ações aparecem em mais de um programa. Olhe o registro do ano."}
+  - {name: orcamento_programa, from: tb_orcamentos, to: tb_programas, from_columns: [fk_programa], to_columns: [id_programa]}
+  - {name: orcamento_unidade, from: tb_orcamentos, to: tb_unidades_orcamentarias, from_columns: [fk_unidade], to_columns: [id_unidade]}
+  - {name: orcamento_ano, from: tb_orcamentos, to: tb_anos, from_columns: [fk_ano], to_columns: [id_ano]}
+
+question_terms:                                                                 # ext: redação da pergunta -> medida  [llm]
+  - {terms: [gasto, gastou, pago, pagamento, desembolso], field: pago}
+  - {terms: [orçamento previsto, dotação, autorizado], field: dotacao_atual}
+  - {terms: [empenhado, empenho], field: empenhado}
+  - {terms: [liquidado, liquidação], field: liquidado}
+
+ambiguities:                                                                    # ext  [llm]
+  - terms: [orçamento, valor do orçamento, recursos]
+    note: >-
+      Sem qualificação, não indicam nenhuma das quatro medidas, e elas diferem muito
+      (AEB 2005: autorizado ≈ R$ 206,8 mi; pago ≈ R$ 132,0 mi).
+  - terms: [quantas ações tiveram execução/gastos em ANO]
+    note: Conta os registros do ano, inclusive os com pago = 0. Não é escolha de medida.
+
+quality:                                                                        # ext  [perfil] números; [llm] interpretação
+  - Sem nulos, sem id_orcamento duplicado, sem valores negativos.
+  - 36 registros com pago = 0 (comum em projetos plurianuais).
+  - 8 registros com empenhado > dotacao_atual; a ordem dotação ≥ empenho nem sempre vale.
+  - empenhado ≥ liquidado ≥ pago vale em todos os registros.
+
+provenance:                                                                     # ext
+  profiled_at: 2026-09-18
+  generated_by: manual            # ou: qwen3-8b@<hash do prompt>
+  reviewed_by: null

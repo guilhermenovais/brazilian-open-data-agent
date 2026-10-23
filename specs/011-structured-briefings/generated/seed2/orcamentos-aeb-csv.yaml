@@ -1,0 +1,556 @@
+version: '1'
+name: orcamentos-aeb-csv
+title: Orçamentos da Agência Espacial Brasileira e Ministério da Ciência, Tecnologia, Inovações e Comunicações
+description: O conjunto de dados contém informações sobre orçamentos de programas e ações da Agência Espacial Brasileira e do Ministério da Ciência, Tecnologia, Inovações e Comunicações, entre 2000 e 2019. Inclui dados sobre dotação atual, empenhado, liquidado e pago. Não contém dados de outras agências ou períodos fora de 2000-2019.
+ai_context:
+  instructions: Responda perguntas sobre orçamentos da Agência Espacial Brasileira e do Ministério da Ciência, Tecnologia, Inovações e Comunicações, entre 2000 e 2019. Use os termos oficiais e siglas como 'AEB' e 'MCTIC'.
+  synonyms:
+  - orçamentos
+  - programas
+  - ações
+  - dotações
+  - empenhos
+  - liquidações
+  - pagamentos
+  examples:
+  - Qual foi o valor total empenhado em 2015?
+  - Quantos programas foram executados pela Agência Espacial Brasileira em 2019?
+coverage:
+  grain: Cada linha representa um orçamento específico de um programa ou ação para uma unidade específica em um ano específico.
+  period:
+    field: data_ano
+    min: 2000
+    max: 2019
+    granularity: year
+  entities:
+  - Agência Espacial Brasileira
+  - Ministério da Ciência, Tecnologia, Inovações e Comunicações
+  answers:
+  - Valor total empenhado em um ano específico
+  - Quantidade de programas ou ações em um ano específico
+  - Valor total pago por uma unidade em um ano específico
+  cannot_answer:
+  - Valor total de orçamentos de outros órgãos
+  - Dotações de anos fora de 2000-2019
+  - Informações sobre orçamentos em granularidade menor que o ano
+datasets:
+- name: tb_geral
+  source: dados_gerais/tb_geral.csv
+  role: primary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 438
+  primary_key:
+  - id_orcamento
+  description: O arquivo contém registros de orçamento relacionados a programas e ações de diferentes unidades governamentais no Brasil. Ele fornece informações sobre a dotação, empenho, liquidação e pagamento de recursos financeiros.
+  ai_context:
+    instructions: Use este arquivo para responder perguntas sobre o orçamento, programas e ações relacionadas a diferentes unidades governamentais, incluindo informações sobre valores financeiros.
+  fields:
+  - name: id_orcamento
+    datatype: Integer
+    description: Identificador único do registro de orçamento.
+    distinct_count: 438
+    ai_context:
+      synonyms:
+      - ID do orçamento
+      - Código do orçamento
+  - name: data_ano
+    datatype: Integer
+    description: Ano referente ao orçamento.
+    unit: ano
+    distinct_count: 20
+    ai_context:
+      synonyms:
+      - Ano do orçamento
+      - Ano referente
+  - name: nome_unidade
+    datatype: String
+    description: Nome da unidade governamental responsável pelo orçamento.
+    distinct_count: 2
+    ai_context:
+      synonyms:
+      - Unidade
+      - Nome da instituição
+  - name: nome_programa
+    datatype: String
+    description: Nome do programa que recebe o orçamento.
+    distinct_count: 13
+    ai_context:
+      synonyms:
+      - Programa
+      - Nome do programa
+  - name: nome_acao
+    datatype: String
+    description: Nome da ação específica que recebe o orçamento.
+    distinct_count: 116
+    ai_context:
+      synonyms:
+      - Ação
+      - Nome da ação
+  - name: dotacao_atual
+    datatype: Integer
+    description: Valor da dotação em disposição para o órgão.
+    unit: reais
+    distinct_count: 355
+    ai_context:
+      synonyms:
+      - Dotação
+      - Valor da dotação
+  - name: empenhado
+    datatype: Integer
+    description: Valor empenhado para a realização da ação.
+    unit: reais
+    distinct_count: 408
+    ai_context:
+      synonyms:
+      - Valor empenhado
+      - Valor disponível
+  - name: liquidado
+    datatype: Integer
+    description: Valor líquido disponível para a ação.
+    unit: reais
+    distinct_count: 399
+    ai_context:
+      synonyms:
+      - Valor líquido
+  - name: pago
+    datatype: Integer
+    description: Valor homologado para a ação.
+    unit: reais
+    distinct_count: 400
+    ai_context:
+      synonyms:
+      - Valor pago
+      - Valor homologado
+- name: tb_acoes
+  source: dados_normalizados/tb_acoes.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 116
+  description: O arquivo contém informações sobre ações públicas, incluindo seus identificadores e nomes.
+  ai_context:
+    instructions: Use esse arquivo para responder perguntas sobre as ações públicas e seus identificadores.
+  fields:
+  - name: id_acao
+    datatype: Integer
+    description: Identificador único da ação pública.
+    distinct_count: 116
+    ai_context:
+      instructions: Use esse campo para identificar ou referenciar uma ação específica.
+      synonyms:
+      - Código da ação
+      - Número da ação
+    value_synonyms:
+      '1':
+      - '1'
+      '10':
+      - '10'
+      '100':
+      - '100'
+      '101':
+      - '101'
+      '102':
+      - '102'
+      '103':
+      - '103'
+      '104':
+      - '104'
+      '105':
+      - '105'
+      '106':
+      - '106'
+      '107':
+      - '107'
+  - name: nome_acao
+    datatype: String
+    description: Nome da ação pública.
+    distinct_count: 116
+    ai_context:
+      instructions: Use esse campo para identificar o conteúdo ou o foco da ação.
+      synonyms:
+      - Descrição da ação
+      - Título da ação
+- name: tb_anos
+  source: dados_normalizados/tb_anos.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 20
+  description: O arquivo contém informações sobre anos, incluindo um identificador numérico para cada ano e a data correspondente ao ano.
+  ai_context:
+    instructions: Use este arquivo para responder perguntas relacionadas aos anos e suas datas correspondentes.
+  fields:
+  - name: id_ano
+    datatype: Integer
+    description: Identificador numérico para cada ano.
+    distinct_count: 20
+    ai_context:
+      instructions: Use para referir-se a cada ano por meio de um código numérico.
+      synonyms:
+      - código do ano
+      - identificador do ano
+    value_synonyms:
+      '1':
+      - primeiro ano
+      - ano 1
+      '2':
+      - segundo ano
+      - ano 2
+      '3':
+      - terceiro ano
+      - ano 3
+      '4':
+      - quarto ano
+      - ano 4
+      '5':
+      - quinto ano
+      - ano 5
+      '6':
+      - sexto ano
+      - ano 6
+      '7':
+      - sétimo ano
+      - ano 7
+      '8':
+      - oitavo ano
+      - ano 8
+      '9':
+      - nono ano
+      - ano 9
+      '10':
+      - décimo ano
+      - ano 10
+      '11':
+      - undécimo ano
+      - ano 11
+      '12':
+      - dodécimo ano
+      - ano 12
+      '13':
+      - treceavo ano
+      - ano 13
+      '14':
+      - catorceavo ano
+      - ano 14
+      '15':
+      - quinzeavo ano
+      - ano 15
+      '16':
+      - dezesseisavo ano
+      - ano 16
+      '17':
+      - dezesseteavo ano
+      - ano 17
+      '18':
+      - dezoitoavo ano
+      - ano 18
+      '19':
+      - dezenoveavo ano
+      - ano 19
+      '20':
+      - vinteavo ano
+      - ano 20
+  - name: data_ano
+    datatype: Integer
+    description: Data correspondente ao ano.
+    distinct_count: 20
+    ai_context:
+      instructions: Use para referir-se ao ano em questão.
+      synonyms:
+      - ano
+      - ano referente
+    value_synonyms:
+      '2000':
+      - ano 2000
+      - ano referente 2000
+      '2001':
+      - ano 2001
+      - ano referente 2001
+      '2002':
+      - ano 2002
+      - ano referente 2002
+      '2003':
+      - ano 2003
+      - ano referente 2003
+      '2004':
+      - ano 2004
+      - ano referente 2004
+      '2005':
+      - ano 2005
+      - ano referente 2005
+      '2006':
+      - ano 2006
+      - ano referente 2006
+      '2007':
+      - ano 2007
+      - ano referente 2007
+      '2008':
+      - ano 2008
+      - ano referente 2008
+      '2009':
+      - ano 2009
+      - ano referente 2009
+      '2010':
+      - ano 2010
+      - ano referente 2010
+      '2011':
+      - ano 2011
+      - ano referente 2011
+      '2012':
+      - ano 2012
+      - ano referente 2012
+      '2013':
+      - ano 2013
+      - ano referente 2013
+      '2014':
+      - ano 2014
+      - ano referente 2014
+      '2015':
+      - ano 2015
+      - ano referente 2015
+      '2016':
+      - ano 2016
+      - ano referente 2016
+      '2017':
+      - ano 2017
+      - ano referente 2017
+      '2018':
+      - ano 2018
+      - ano referente 2018
+      '2019':
+      - ano 2019
+      - ano referente 2019
+- name: tb_orcamentos
+  source: dados_normalizados/tb_orcamentos.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 438
+  primary_key:
+  - id_orcamento
+  description: O arquivo contém informações sobre orçamentos públicos, incluindo dados sobre a dotação, empenho, liquidação e pagamento de recursos financeiros. Os dados estão organizados por ano, programa, ação e unidade.
+  ai_context:
+    instructions: Use este arquivo para responder perguntas sobre orçamentos públicos, como o valor empenhado, liquidado ou pago em determinado ano, programa ou unidade. Acompanhe também a relação entre dotação e o valor efetivamente utilizado.
+  same_as: tb_geral
+- name: tb_programas
+  source: dados_normalizados/tb_programas.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 13
+  description: O arquivo contém informações sobre programas governamentais, incluindo seus identificadores e nomes.
+  ai_context:
+    instructions: Use este arquivo para responder perguntas sobre os programas governamentais listados.
+  fields:
+  - name: id_programa
+    datatype: Integer
+    description: Identificador único do programa.
+    distinct_count: 13
+    ai_context:
+      instructions: Use para identificar programas individualmente.
+      synonyms:
+      - Código do programa
+      - ID do programa
+    value_synonyms:
+      '1':
+      - Primeiro programa
+      '2':
+      - Segundo programa
+      '3':
+      - Terceiro programa
+      '4':
+      - Quarto programa
+      '5':
+      - Quinto programa
+      '6':
+      - Sexto programa
+      '7':
+      - Sétimo programa
+      '8':
+      - Oitavo programa
+      '9':
+      - Nono programa
+      '10':
+      - Décimo programa
+      '11':
+      - Undécimo programa
+      '12':
+      - Décimo segundo programa
+      '13':
+      - Décimo terceiro programa
+  - name: nome_programa
+    datatype: String
+    description: Nome do programa governamental.
+    distinct_count: 13
+    ai_context:
+      instructions: Use para identificar programas por seus nomes.
+      synonyms:
+      - Nome do programa
+      - Designação do programa
+    value_synonyms:
+      Apoio Administrativo:
+      - Programa de Apoio Administrativo
+      Assistência ao Trabalhador:
+      - Programa de Assistência ao Trabalhador
+      Atenção À Criança:
+      - Programa de Atenção à Criança
+      Gestão da Participação em Organismos Internacionais:
+      - Programa de Gestão da Participação em Organismos Internacionais
+      Gestão da Política de Comunicação de Governo:
+      - Programa de Gestão da Política de Comunicação de Governo
+      Nacional de Atividades Espaciais - Pnae:
+      - Programa Nacional de Atividades Espaciais - PNAE
+      'Operações Especiais: Gestão da Participação em Organismos e Entidades Nacionais e Internacionais':
+      - 'Programa de Operações Especiais: Gestão da Participação em Organismos e Entidades Nacionais e Internacionais'
+      PREVIDÊNCIA DE INATIVOS E PENSIONISTAS DA UNIÃO:
+      - Programa de Previdência de Inativos e Pensionistas da União
+      PROGRAMA DE APOIO ADMINISTRATIVO:
+      - Programa de Apoio Administrativo
+      Política Espacial:
+      - Programa de Política Espacial
+      Programa de Gestão e Manutenção do Ministério da Ciência, Tecnologia e Inovação:
+      - Programa de Gestão e Manutenção do Ministério da Ciência, Tecnologia e Inovação
+      Programa de Gestão e Manutenção do Ministério da Ciência, Tecnologia, Inovações e Comunicações:
+      - Programa de Gestão e Manutenção do Ministério da Ciência, Tecnologia, Inovações e Comunicações
+      Valorização do Servidor Público:
+      - Programa de Valorização do Servidor Público
+- name: tb_unidades_orcamentarias
+  source: dados_normalizados/tb_unidades_orcamentarias.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 2
+  description: O arquivo contém informações sobre as unidades orçamentárias do Brasil, como seus identificadores e nomes.
+  ai_context:
+    instructions: Use este arquivo para responder perguntas sobre as unidades orçamentárias e seus nomes.
+  fields:
+  - name: id_unidade
+    datatype: Integer
+    description: Identificador único da unidade orçamentária.
+    distinct_count: 2
+    ai_context:
+      instructions: Use este campo para identificar a unidade orçamentária.
+      synonyms:
+      - ID
+      - Código
+    value_synonyms:
+      '1':
+      - UM
+      '2':
+      - DOIS
+  - name: nome_unidade
+    datatype: String
+    description: Nome da unidade orçamentária.
+    distinct_count: 2
+    ai_context:
+      instructions: Use este campo para identificar o nome da unidade orçamentária.
+      synonyms:
+      - Nome
+      - Unidade
+    value_synonyms:
+      Agência Espacial Brasileira:
+      - AEB
+      Ministério da Ciência, Tecnologia, Inovações e Comunicações:
+      - MCTIC
+relationships:
+- name: tb_orcamentos__tb_acoes
+  from: tb_orcamentos
+  to: tb_acoes
+  from_columns:
+  - fk_acao
+  to_columns:
+  - id_acao
+  ai_context:
+    instructions: Usar para obter detalhes sobre a ação específica de um orçamento
+- name: tb_orcamentos__tb_programas
+  from: tb_orcamentos
+  to: tb_programas
+  from_columns:
+  - fk_programa
+  to_columns:
+  - id_programa
+  ai_context:
+    instructions: Usar para obter detalhes sobre o programa específico de um orçamento
+- name: tb_orcamentos__tb_unidades_orcamentarias
+  from: tb_orcamentos
+  to: tb_unidades_orcamentarias
+  from_columns:
+  - fk_unidade
+  to_columns:
+  - id_unidade
+  ai_context:
+    instructions: Usar para obter detalhes sobre a unidade específica de um orçamento
+- name: tb_orcamentos__tb_anos
+  from: tb_orcamentos
+  to: tb_anos
+  from_columns:
+  - fk_ano
+  to_columns:
+  - id_ano
+  ai_context:
+    instructions: Usar para obter detalhes sobre o ano específico de um orçamento
+question_terms:
+- terms:
+  - dotação atual
+  - dotacao atual
+  field: dotacao_atual
+- terms:
+  - empenhado
+  - valor empenhado
+  field: empenhado
+- terms:
+  - liquidado
+  - valor liquidado
+  field: liquidado
+- terms:
+  - pago
+  - valor pago
+  field: pago
+ambiguities:
+- terms:
+  - dotacao atual
+  - dotação atual
+  note: Pode se referir à dotação atual em geral ou a uma dotação específica de um orçamento; use o contexto para diferenciar.
+- terms:
+  - empenhado
+  - valor empenhado
+  note: Pode se referir ao valor empenhado em geral ou a um valor empenhado específico de um orçamento; use o contexto para diferenciar.
+- terms:
+  - liquidado
+  - valor liquidado
+  note: Pode se referir ao valor liquidado em geral ou a um valor liquidado específico de um orçamento; use o contexto para diferenciar.
+- terms:
+  - pago
+  - valor pago
+  note: Pode se referir ao valor pago em geral ou a um valor pago específico de um orçamento; use o contexto para diferenciar.
+quality:
+- empenhado = 0 em 24 registros. Alguns registros têm valor zero para empenhado, o que pode indicar que a empenha não foi realizada ou que o valor é incorreto.
+- liquidado = 0 em 36 registros. Alguns registros têm valor zero para liquidado, o que pode indicar que a liquidação não foi realizada ou que o valor é incorreto.
+- pago = 0 em 36 registros. Alguns registros têm valor zero para pago, o que pode indicar que o pagamento não foi realizado ou que o valor é incorreto.
+- dotacao_atual ≥ empenhado em 430 de 438 registros; dotacao_atual < empenhado em 8 registros. A dotação atual é maior ou igual ao empenhado em 430 registros, o que pode indicar que a dotação não foi totalmente empenhada.
+- dotacao_atual ≥ liquidado em 433 de 438 registros; dotacao_atual < liquidado em 5 registros. A dotação atual é maior ou igual à liquidado em 433 registros, o que pode indicar que a dotação não foi totalmente liquidada.
+- dotacao_atual ≥ pago em todos os 438 registros. A dotação atual é maior ou igual ao pago em todos os registros, o que pode indicar que a dotação não foi totalmente paga.
+- empenhado ≥ liquidado em todos os 438 registros. O empenhado é maior ou igual ao liquidado em todos os registros, o que pode indicar que a liquidação não foi totalmente realizada.
+- empenhado ≥ pago em todos os 438 registros. O empenhado é maior ou igual ao pago em todos os registros, o que pode indicar que o pagamento não foi totalmente realizado.
+- liquidado ≥ pago em todos os 438 registros. O liquidado é maior ou igual ao pago em todos os registros, o que pode indicar que o pagamento não foi totalmente realizado.
+provenance:
+  generated_by: qwen3-8b-nothink
+  generator_version: '1'
+  prompt_version: generate_v1
+  generator_seed: 2
+  profile_fingerprint: 2a7d9f756f578e10a801f388068b889f5591d377dc0ed9a4d68e7850e269808d
+  profiled_at: '2026-10-23T11:40:15.193504Z'
+  reviewed_by: null

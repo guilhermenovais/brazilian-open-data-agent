@@ -306,3 +306,38 @@ def test_009_text_matching_is_recorded_and_round_trips(tmp_path: Path) -> None:
 
 def test_009_text_matching_not_given_is_recorded_as_none(tmp_path: Path) -> None:
     assert _run(tmp_path, TWO_CONVERSATIONS, RecordingAnswerer()).text_matching is None
+
+
+# --- 011: briefing configuration and fingerprints recorded on the run (FR-010) -----------
+
+
+def test_011_new_conversation_run_records_briefing_config_and_sorted_fingerprints(tmp_path: Path) -> None:
+    from qa_agent.models import BriefingConfig
+
+    config = BriefingConfig(source="structured", renderer="markdown", root="data/briefings")
+    prints = iter(["b", "a", "b", None])
+
+    def respond(message: str, context: ConversationContext) -> QuestionAnsweringResult:
+        return _ok("ok").model_copy(update={"briefing_fingerprint": next(prints)})
+
+    answerer = RecordingAnswerer(respond)
+    answerer.briefing_config = config  # type: ignore[attr-defined]
+    conversations = [
+        {"id": "c1", "category": "x", "turns": [{"message": "m1"}, {"message": "m2"}]},
+        {"id": "c2", "category": "x", "turns": [{"message": "m3"}, {"message": "m4"}]},
+    ]
+
+    run = _run(tmp_path, conversations, answerer)
+
+    assert run.briefing == config
+    assert run.briefing_fingerprints == ["a", "b"]
+
+
+def test_011_old_conversation_run_files_load_without_briefing_fields(tmp_path: Path) -> None:
+    run = _run(tmp_path, [{"id": "c1", "category": "x", "turns": [{"message": "m1"}]}], RecordingAnswerer())
+    data = run.model_dump(mode="json")
+    del data["briefing"], data["briefing_fingerprints"]
+
+    old = ConversationRun.model_validate(data)
+
+    assert old.briefing is None and old.briefing_fingerprints is None

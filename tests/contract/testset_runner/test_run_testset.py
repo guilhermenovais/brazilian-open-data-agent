@@ -475,3 +475,41 @@ def test_009_compare_accepts_runs_differing_only_in_text_matching(tmp_path: Path
     )
 
     assert len(comparison.entries) == len(run_a.results)
+
+
+# --- 011: briefing configuration recorded on the run (FR-010) ----------------------------
+
+
+def test_011_old_run_files_load_with_briefing_none() -> None:
+    fixtures = REPO_ROOT / "tests" / "fixtures" / "testset_runner"
+    store = JsonFileRunStore(fixtures)
+    for name in ("pre-006-run.json", "008-sample-run.json"):
+        assert store.load(fixtures / name).briefing is None
+
+
+class BriefingAwareAnswerer(ScriptedAnswerer):
+    """A test answerer that, like `QaAgentQuestionAnswerer`, exposes `briefing_config`."""
+
+    def __init__(self, testset_path: Path, config) -> None:
+        super().__init__(testset_path)
+        self.briefing_config = config
+
+
+def test_011_new_run_records_the_answerers_briefing_config(tmp_path: Path) -> None:
+    from qa_agent.models import BriefingConfig
+
+    config = BriefingConfig(source="structured", renderer="yaml", root="data/briefings")
+    store = JsonFileRunStore(tmp_path)
+    run = run_testset(
+        MINI_TESTSET, _target(), answerer=BriefingAwareAnswerer(MINI_TESTSET, config), store=store
+    )
+
+    assert run.briefing == config
+    assert store.load(tmp_path / f"{run.run_id}.json").briefing == config
+
+
+def test_011_answerer_without_briefing_config_records_none(tmp_path: Path) -> None:
+    run = run_testset(
+        MINI_TESTSET, _target(), answerer=ScriptedAnswerer(MINI_TESTSET), store=JsonFileRunStore(tmp_path)
+    )
+    assert run.briefing is None

@@ -31,7 +31,7 @@ from qa_agent.settings import AgentSettings
 from web_ui.app import create_app
 
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
-BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings"
+BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings_markdown"
 DATASETS_ROOT = REPO_ROOT / "data" / "datasets"
 QUESTION = "Quanto foi pago pela AEB em 2013?"
 _NO_DATASET_ANSWER = "Não foi possível determinar a base de dados para responder a esta pergunta."

@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from qa_agent.models import FailureDetail, Outcome, RetrievalStep
+from qa_agent.models import BriefingConfig, FailureDetail, Outcome, RetrievalStep
 from data_access.text_matching import TextMatchingConfig
 from testset_runner.models import RetryPolicy, TargetConfiguration
 
@@ -129,3 +129,8 @@ class ConversationRun(BaseModel):
     summary: ConversationRunSummary
     text_matching: TextMatchingConfig | None = None
     """The text-matching config the data tools used. `None` means a pre-009 run."""
+    briefing_fingerprints: list[str] | None = None
+    """Sorted distinct fingerprints of the briefings the turns used, as on `TestRun`. `None`
+    means not recorded (the run predates 011)."""
+    briefing: BriefingConfig | None = None
+    """The briefing source, renderer and root the answerer read. `None` means a pre-011 run."""

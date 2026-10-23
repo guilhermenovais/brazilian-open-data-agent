@@ -11,6 +11,9 @@ characters of earlier turns sent with each chat message (008 contracts/cli.md).
 
 `--prompt-version` is validated at startup, but chat messages go through `answer_turn`,
 which always uses the conversational `v3` prompt.
+
+`--briefing-source`/`--briefing-root`/`--briefing-renderer` (011) select the briefings the
+agent reads, falling back to `QA_BRIEFING_*`, then the defaults.
 """
 
 import argparse
@@ -18,11 +21,14 @@ import errno
 import os
 import socket
 import sys
+from typing import Any
 
 import uvicorn
+from pydantic import ValidationError
 
 from qa_agent.answerer import QaAgentQuestionAnswerer
 from qa_agent.exceptions import UnknownPromptVersionError
+from qa_agent.settings import briefing_settings_from
 from web_ui.app import create_app
 from web_ui.settings import WebServerSettings
 
@@ -36,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
     parser.add_argument("--history-char-limit")
+    parser.add_argument("--briefing-source", choices=["markdown", "structured"])
+    parser.add_argument("--briefing-root")
+    parser.add_argument("--briefing-renderer", choices=["yaml", "markdown"])
     return parser
 
 
@@ -84,6 +93,18 @@ def main() -> None:
     if history_char_limit is None:
         print("Error: --history-char-limit must be an integer >= 0.", file=sys.stderr)
         sys.exit(1)
+    # Resolved here so an invalid QA_BRIEFING_* value fails before the server starts. As for
+    # --host/--port below, it is forwarded only when a flag was given; otherwise the
+    # answerer resolves the same env vars and defaults itself.
+    try:
+        briefing = briefing_settings_from(
+            source=args.briefing_source, root=args.briefing_root, renderer=args.briefing_renderer
+        )
+    except ValidationError as exc:
+        print(f"Error: invalid briefing setting — {exc}", file=sys.stderr)
+        sys.exit(1)
+    flags_given = (args.briefing_source, args.briefing_root, args.briefing_renderer)
+    briefing_kwargs: dict[str, Any] = {"briefing": briefing} if any(v is not None for v in flags_given) else {}
 
     # Built before the port check, so an unknown prompt version fails before any bind.
     try:
@@ -93,6 +114,7 @@ def main() -> None:
             api_key=api_key,
             prompt_version=prompt_version,
             history_char_limit=history_char_limit,
+            **briefing_kwargs,
         )
     except UnknownPromptVersionError as exc:
         print(f"Error: {exc}.", file=sys.stderr)

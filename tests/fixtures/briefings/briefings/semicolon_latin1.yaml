@@ -1,0 +1,42 @@
+version: '1'
+name: semicolon_latin1
+title: Programas por ano
+description: Arquivo Latin-1 separado por ponto e vírgula.
+coverage:
+  grain: uma linha = um programa em um ano
+  period:
+    field: ano
+    min: 2010
+    max: 2011
+    granularity: year
+  entities:
+  - Ciência
+datasets:
+- name: dados
+  source: dados.csv
+  role: primary
+  csv:
+    delimiter: ;
+    quote: '"'
+    encoding: latin-1
+  row_count: 6
+  fields:
+  - name: programa
+    datatype: String
+    distinct_count: 3
+    value_synonyms:
+      Educação:
+      - ensino
+  - name: ano
+    datatype: Integer
+    distinct_count: 2
+  - name: valor
+    datatype: Decimal
+    distinct_count: 6
+question_terms:
+- terms:
+  - valor
+  field: valor
+provenance:
+  generated_by: manual
+  reviewed_by: null

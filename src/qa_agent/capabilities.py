@@ -28,7 +28,9 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import Model
 
 from dataset_selector.capabilities import select_dataset
+from briefings.loader import BriefingLoadError
 from dataset_selector.exceptions import (
+    BriefingConflictError,
     BriefingNotFoundError,
     DatasetNotFoundError,
     NoBriefingsAvailableError,
@@ -44,6 +46,8 @@ from qa_agent.failures import describe_failure, never_transient
 from qa_agent.models import (
     AgentAnswer,
     AgentRunLogEntry,
+    BriefingConfig,
+    BriefingRecord,
     ConversationLogContext,
     FailureDetail,
     Outcome,
@@ -65,6 +69,16 @@ _UNKNOWN_DATASET_KEY = "<none>"
 # conversation runner records the same value in each `ConversationRun`.
 CONVERSATION_PROMPT_VERSION = "v3"
 
+# Every failure of dataset selection, answered with `_NO_DATASET_ANSWER`. A conflicting or
+# schema-invalid briefing is one too (011 FR-008): the question fails, the run goes on.
+_SELECTION_FAILURES = (
+    NoBriefingsAvailableError,
+    DatasetNotFoundError,
+    BriefingNotFoundError,
+    BriefingConflictError,
+    BriefingLoadError,
+)
+
 
 def answer_question(
     question: str,
@@ -76,7 +90,7 @@ def answer_question(
 ) -> QuestionAnsweringResult:
     try:
         selection = select_dataset(question, selector, selection_logger)
-    except (NoBriefingsAvailableError, DatasetNotFoundError, BriefingNotFoundError) as exc:
+    except _SELECTION_FAILURES as exc:
         return _finalize(
             question=question,
             dataset_key=_UNKNOWN_DATASET_KEY,
@@ -124,7 +138,7 @@ def answer_turn(
 
     try:
         selection = select_dataset(message, selector, selection_logger)
-    except (NoBriefingsAvailableError, DatasetNotFoundError, BriefingNotFoundError) as exc:
+    except _SELECTION_FAILURES as exc:
         return _finalize(
             question=message,
             dataset_key=_UNKNOWN_DATASET_KEY,
@@ -188,6 +202,10 @@ def _answer_with_selection(
     agent = build_agent(settings)
     system_prompt = render(selection.briefing, prompt_version or settings.prompt_version)
     briefing_fingerprint = fingerprint(selection.briefing)
+    briefing_record = BriefingRecord(
+        **BriefingConfig.from_settings(settings.briefing).model_dump(),
+        fingerprint=briefing_fingerprint,
+    )
     message_history = _history_messages(history)
 
     try:
@@ -208,6 +226,7 @@ def _answer_with_selection(
             errored=True,
             failure=describe_failure(exc, secrets=[settings.api_key], classify=classify),
             briefing_fingerprint=briefing_fingerprint,
+            briefing_record=briefing_record,
             log_context=log_context,
         )
 
@@ -225,6 +244,7 @@ def _answer_with_selection(
         run_logger=run_logger,
         steps=steps,
         briefing_fingerprint=briefing_fingerprint,
+        briefing_record=briefing_record,
         log_context=log_context,
     )
 
@@ -304,6 +324,7 @@ def _finalize(
     errored: bool = False,
     failure: FailureDetail | None = None,
     briefing_fingerprint: str | None = None,
+    briefing_record: BriefingRecord | None = None,
     log_context: ConversationLogContext | None = None,
 ) -> QuestionAnsweringResult:
     run_logger.log(
@@ -314,6 +335,7 @@ def _finalize(
             timestamp=datetime.now(timezone.utc),
             failure=failure,
             conversation=log_context,
+            briefing=briefing_record,
         )
     )
     return QuestionAnsweringResult(

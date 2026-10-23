@@ -1,0 +1,9 @@
+id,categoria,ano,valor,observacao,fonte
+1,a,2010,100,,IBGE
+2,b,2010,200,,IBGE
+3,a,2011,150,,IBGE
+4,c,2011,300,,IBGE
+5,b,2012,250,,IBGE
+6,a,2012,120,,IBGE
+7,c,2013,90,,IBGE
+8,b,2013,310,,IBGE

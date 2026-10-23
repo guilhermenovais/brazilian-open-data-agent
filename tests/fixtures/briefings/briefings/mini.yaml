@@ -1,0 +1,94 @@
+version: '1'
+name: mini
+title: Fatos mini
+description: Dataset de teste com valores empenhados e pagos por unidade e ano.
+coverage:
+  grain: uma linha = um fato de uma unidade em um ano
+  period:
+    field: ano
+    min: 2010
+    max: 2014
+    granularity: year
+  entities:
+  - Agência Alfa
+  answers:
+  - valores empenhados e pagos por unidade e ano
+  cannot_answer:
+  - anos fora de 2010–2014
+datasets:
+- name: geral
+  source: geral/geral.csv
+  role: primary
+  row_count: 20
+  primary_key:
+  - id_fato
+  description: Tabela única, já unida com as unidades.
+  fields:
+  - name: id_fato
+    datatype: Integer
+    distinct_count: 20
+  - name: nome_unidade
+    datatype: String
+    distinct_count: 2
+    value_synonyms:
+      Agência Alfa:
+      - AA
+  - name: ano
+    datatype: Integer
+    distinct_count: 5
+    ai_context:
+      synonyms:
+      - exercício
+  - name: codigo
+    datatype: String
+    distinct_count: 3
+  - name: valor_empenhado
+    datatype: Decimal
+    distinct_count: 18
+    ai_context:
+      synonyms:
+      - empenho
+  - name: valor_pago
+    datatype: Decimal
+    distinct_count: 18
+    ai_context:
+      synonyms:
+      - pagamento
+- name: fatos
+  source: normalizados/fatos.csv
+  role: secondary
+  row_count: 20
+  primary_key:
+  - id_fato
+  same_as: geral
+- name: unidades
+  source: dimensoes/unidades.csv
+  role: secondary
+  row_count: 2
+  primary_key:
+  - id_unidade
+  fields:
+  - name: id_unidade
+    datatype: Integer
+    distinct_count: 2
+  - name: nome_unidade
+    datatype: String
+    distinct_count: 2
+relationships:
+- name: fatos__unidades
+  from: fatos
+  to: unidades
+  from_columns:
+  - fk_unidade
+  to_columns:
+  - id_unidade
+question_terms:
+- terms:
+  - pago
+  - gasto
+  field: valor_pago
+quality:
+- valor_pago = 0 em 2 registros.
+provenance:
+  generated_by: manual
+  reviewed_by: null

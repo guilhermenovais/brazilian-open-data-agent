@@ -196,3 +196,46 @@ def test_008_both_none_fingerprints_do_not_differ() -> None:
     assert comparison.briefing_fingerprints_a is None
     assert comparison.briefing_fingerprints_b is None
     assert comparison.briefing_fingerprints_differ is False
+
+
+# --- 011: briefing configuration carried into the comparison (US2-5) ---------------------
+
+
+def _compare_briefings(briefing_a, briefing_b):
+    from testset_runner.comparator import compare_runs as compare
+
+    run_a = _run("a", "hash1", {1: "matched"}).model_copy(update={"briefing": briefing_a})
+    run_b = _run("b", "hash1", {1: "not_matched"}).model_copy(update={"briefing": briefing_b})
+    return compare("a", "b", store=InMemoryRunStore({"a": run_a, "b": run_b}))
+
+
+def test_011_briefing_configs_are_copied_from_each_run() -> None:
+    from qa_agent.models import BriefingConfig
+
+    markdown = BriefingConfig(source="markdown", renderer=None, root="data/briefings_markdown")
+    structured = BriefingConfig(source="structured", renderer="yaml", root="data/briefings")
+    comparison = _compare_briefings(markdown, structured)
+    assert (comparison.briefing_a, comparison.briefing_b) == (markdown, structured)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [{"source": "structured"}, {"renderer": "markdown"}, {"root": "data/other"}],
+    ids=["source", "renderer", "root"],
+)
+def test_011_briefing_config_differ_when_any_part_differs(changed: dict) -> None:
+    from qa_agent.models import BriefingConfig
+
+    base = BriefingConfig(source="markdown", renderer="yaml", root="data/briefings")
+    comparison = _compare_briefings(base, base.model_copy(update=changed))
+    assert comparison.briefing_config_differ is True
+    assert len(comparison.entries) == 1  # never incompatible
+
+
+def test_011_equal_or_unrecorded_briefing_configs_do_not_differ() -> None:
+    from qa_agent.models import BriefingConfig
+
+    base = BriefingConfig(source="structured", renderer="yaml", root="data/briefings")
+    assert _compare_briefings(base, base.model_copy()).briefing_config_differ is False
+    assert _compare_briefings(None, None).briefing_config_differ is False
+    assert _compare_briefings(base, None).briefing_config_differ is True

@@ -15,7 +15,8 @@ arrives with each call, never stored here (008 research.md R1).
 from pathlib import Path
 from typing import Protocol
 
-from dataset_selector.briefing import FileBriefingSource
+from briefings.render import renderer_for
+from dataset_selector.briefing import BriefingSource, FileBriefingSource, StructuredBriefingSource
 from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.selector import StaticDatasetSelector
 from dataset_selector.usage_log import JsonlSelectionLogger
@@ -23,16 +24,28 @@ from dataset_selector.usage_log import JsonlSelectionLogger
 from data_access.text_matching import TextMatchingConfig
 from qa_agent.capabilities import answer_question, answer_turn
 from qa_agent.conversation import ConversationContext
-from qa_agent.models import QuestionAnsweringResult
+from qa_agent.models import BriefingConfig, QuestionAnsweringResult
 from qa_agent.prompt_loader import check_version
 from qa_agent.run_log import JsonlRunLogger
-from qa_agent.settings import AgentSettings
+from qa_agent.settings import REPO_ROOT, AgentSettings, BriefingSettings
 
-REPO_ROOT = Path(__file__).parent.parent.parent
-DEFAULT_BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings"
 DEFAULT_DATASETS_ROOT = REPO_ROOT / "data" / "datasets"
 DEFAULT_SELECTION_LOG_PATH = REPO_ROOT / "data" / "logs" / "dataset_selections.jsonl"
 DEFAULT_RUN_LOG_PATH = REPO_ROOT / "data" / "logs" / "qa_agent_runs.jsonl"
+
+
+def briefing_source_from(settings: BriefingSettings) -> BriefingSource:
+    """The one place the briefing format is chosen (Engineering Principle 3)."""
+    if settings.source == "structured":
+        return StructuredBriefingSource(settings.root, renderer_for(settings.renderer))
+    return FileBriefingSource(settings.root)
+
+
+def briefing_config_of(answerer: object) -> BriefingConfig | None:
+    """The answerer's `briefing_config`, or `None` for one that has none (a test double or
+    a third-party answerer), so the runners record it without widening their protocols."""
+    config = getattr(answerer, "briefing_config", None)
+    return config if isinstance(config, BriefingConfig) else None
 
 
 class QuestionAnswerer(Protocol):
@@ -59,7 +72,7 @@ class QaAgentQuestionAnswerer:
         *,
         api_key: str | None = None,
         prompt_version: str | None = None,
-        briefings_root: str | Path = DEFAULT_BRIEFINGS_ROOT,
+        briefing: BriefingSettings | None = None,
         datasets_root: str | Path = DEFAULT_DATASETS_ROOT,
         selection_log_path: str | Path = DEFAULT_SELECTION_LOG_PATH,
         run_log_path: str | Path = DEFAULT_RUN_LOG_PATH,
@@ -69,7 +82,11 @@ class QaAgentQuestionAnswerer:
         """`prompt_version=None` lets `AgentSettings` resolve it (QA_AGENT_PROMPT_VERSION,
         then the default). An explicit unknown version raises `UnknownPromptVersionError`
         before anything else is built. It applies to `answer` only: `answer_turn` always
-        uses `CONVERSATION_PROMPT_VERSION`."""
+        uses `CONVERSATION_PROMPT_VERSION`.
+
+        `briefing=None` lets `BriefingSettings` resolve it (QA_BRIEFING_* env vars, then the
+        defaults). The briefing source is built from it once, here (011 research.md R4)."""
+        briefing = briefing if briefing is not None else BriefingSettings()
         if prompt_version is None:
             self._settings = AgentSettings(
                 model_name=model_name,
@@ -77,6 +94,7 @@ class QaAgentQuestionAnswerer:
                 api_key=api_key,
                 history_char_limit=history_char_limit,
                 text_matching=text_matching,
+                briefing=briefing,
             )
         else:
             check_version(prompt_version)
@@ -87,9 +105,10 @@ class QaAgentQuestionAnswerer:
                 prompt_version=prompt_version,
                 history_char_limit=history_char_limit,
                 text_matching=text_matching,
+                briefing=briefing,
             )
         self._selector = StaticDatasetSelector(
-            briefing_source=FileBriefingSource(briefings_root),
+            briefing_source=briefing_source_from(briefing),
             locator=LocalDatasetLocator(datasets_root),
         )
         self._selection_logger = JsonlSelectionLogger(selection_log_path)
@@ -108,6 +127,12 @@ class QaAgentQuestionAnswerer:
             run_logger=self._run_logger,
             settings=self._settings,
         )
+
+    @property
+    def briefing_config(self) -> BriefingConfig:
+        """The briefing source, renderer and root this answerer reads, so callers can
+        record them (011 FR-010)."""
+        return BriefingConfig.from_settings(self._settings.briefing)
 
     @property
     def history_char_limit(self) -> int:

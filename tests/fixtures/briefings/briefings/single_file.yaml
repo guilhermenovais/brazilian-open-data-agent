@@ -1,0 +1,44 @@
+version: '1'
+name: single_file
+title: Tabela única
+description: Um único arquivo, sem relacionamentos.
+coverage:
+  grain: uma linha = um registro de uma categoria em um ano
+  period:
+    field: ano
+    min: 2010
+    max: 2013
+    granularity: year
+datasets:
+- name: tabela
+  source: tabela.csv
+  role: primary
+  row_count: 8
+  primary_key:
+  - id
+  fields:
+  - name: id
+    datatype: Integer
+    distinct_count: 8
+  - name: categoria
+    datatype: String
+    distinct_count: 3
+  - name: ano
+    datatype: Integer
+    distinct_count: 4
+  - name: valor
+    datatype: Integer
+    distinct_count: 8
+  - name: observacao
+    datatype: String
+    distinct_count: 0
+  - name: fonte
+    datatype: String
+    distinct_count: 1
+question_terms:
+- terms:
+  - valor
+  field: valor
+provenance:
+  generated_by: manual
+  reviewed_by: null

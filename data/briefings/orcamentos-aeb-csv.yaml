@@ -1,0 +1,310 @@
+version: '1'
+name: orcamentos-aeb-csv
+title: Execução orçamentária federal da AEB e do MCTIC, 2000–2019
+description: 'Dados de execução orçamentária federal (Orçamento da União) de 2000 a 2019, restritos a dois órgãos: a Agência Espacial Brasileira (AEB) e o Ministério da Ciência, Tecnologia, Inovações e Comunicações (MCTIC). Valores anuais de dotação, empenho, liquidação e pagamento de cada ação orçamentária. Não há dados de outros ministérios, órgãos, estados ou municípios.'
+ai_context:
+  instructions: 'Perguntas sobre orçamento de outras áreas de governo (saúde, educação, segurança etc.) não podem ser respondidas com este dataset. O arquivo metadados/metadados.csv (separador ";", sem cabeçalho) não é propriamente um dado: é um dicionário textual dos campos de tb_geral. Suas descrições (ex.: "Valor disponível para a realização da ação" para empenhado, "Valor homologado para a ação" para pago) usam redação própria da fonte e não correspondem literalmente à terminologia oficial do ciclo orçamentário brasileiro; este briefing usa a terminologia padrão (dotação → empenho → liquidação → pagamento), que é a mais utilizada em perguntas sobre orçamento público.'
+  synonyms:
+  - orçamento da AEB
+  - orçamento federal de ciência e tecnologia
+  - execução orçamentária
+  examples:
+  - Quanto a AEB pagou em 2010?
+  - Qual programa teve a maior dotação no MCTIC em 2015?
+  - Como evoluiu o valor empenhado pela AEB entre 2000 e 2019?
+coverage:
+  grain: cada linha é o valor orçamentário de uma ação orçamentária, dentro de um programa, de uma unidade orçamentária, em um ano (não há granularidade mensal/diária, nem por credor/fornecedor, nem por empenho individual)
+  period:
+    field: data_ano
+    min: 2000
+    max: 2019
+    granularity: year
+  entities:
+  - Agência Espacial Brasileira
+  - Ministério da Ciência, Tecnologia, Inovações e Comunicações
+  answers:
+  - qual foi a dotação, o empenho, a liquidação ou o pagamento de uma unidade, programa ou ação em um ano ou intervalo de anos (2000–2019)
+  - 'comparações de execução orçamentária (ex.: pago vs. empenhado, taxa de execução) por ano, unidade, programa ou ação'
+  - evolução histórica (série temporal 2000–2019) de valores orçamentários para AEB e MCTIC
+  - 'rankings: quais ações/programas tiveram maior dotação, maior valor pago etc., dentro do escopo AEB/MCTIC'
+  - quantidade de ações/programas distintos por unidade ou por ano
+  cannot_answer:
+  - qualquer pergunta sobre órgãos/ministérios diferentes de AEB e MCTIC, ou sobre estados e municípios
+  - dados de 2020 em diante, ou anteriores a 2000
+  - execução em granularidade mensal, por empenho individual, por fornecedor/credor, por fonte de recurso ou por natureza de despesa (pessoal, custeio, investimento); o dataset não possui esses campos
+  - valores corrigidos pela inflação (todos os valores são nominais, do ano correspondente)
+  - motivos ou justificativas de variação orçamentária (não há campos textuais explicativos além dos nomes de programa e ação)
+datasets:
+- name: tb_geral
+  source: dados_gerais/tb_geral.csv
+  role: primary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 438
+  primary_key:
+  - id_orcamento
+  description: 'Tabela única, já "achatada": o join completo das tabelas de dados_normalizados/. Cada linha corresponde exatamente a uma linha de tb_orcamentos, com os nomes já resolvidos a partir das tabelas de dimensão.'
+  ai_context:
+    instructions: 'Contém a mesma informação de dados_normalizados/ em outro formato, não dados complementares. Para perguntas simples (filtrar, somar ou agrupar por unidade, programa, ação ou ano), use tb_geral diretamente: é mais simples porque já tem tudo em uma tabela só.'
+  fields:
+  - name: id_orcamento
+    datatype: Integer
+    description: Identificador único do registro orçamentário (uma combinação ano + unidade + programa + ação).
+    distinct_count: 438
+    ai_context:
+      synonyms:
+      - id
+      - chave
+      - identificador
+  - name: data_ano
+    datatype: Integer
+    description: Ano/exercício orçamentário a que o registro se refere.
+    distinct_count: 20
+    ai_context:
+      synonyms:
+      - ano
+      - exercício
+      - exercício financeiro
+      - ano fiscal
+      - ano orçamentário
+  - name: nome_unidade
+    datatype: String
+    description: Nome da unidade orçamentária (órgão) responsável.
+    distinct_count: 2
+    ai_context:
+      synonyms:
+      - órgão
+      - ministério
+      - agência
+      - unidade gestora
+      - UO
+    value_synonyms:
+      Agência Espacial Brasileira:
+      - AEB
+      Ministério da Ciência, Tecnologia, Inovações e Comunicações:
+      - MCTIC
+      - MCTI
+      - MCT
+      - Ministério da Ciência
+  - name: nome_programa
+    datatype: String
+    description: Nome do programa orçamentário ao qual a ação pertence naquele ano.
+    distinct_count: 13
+    ai_context:
+      synonyms:
+      - programa de governo
+      - programa orçamentário
+  - name: nome_acao
+    datatype: String
+    description: Nome da ação orçamentária específica.
+    distinct_count: 116
+    ai_context:
+      synonyms:
+      - ação orçamentária
+      - atividade
+      - projeto
+      - iniciativa
+  - name: dotacao_atual
+    datatype: Decimal
+    description: Valor da dotação orçamentária atual (autorizado) para a ação no ano.
+    unit: 'reais (R$), valores nominais, valor cheio, não em milhares (ex.: 42750 = R$ 42.750,00)'
+    ai_context:
+      synonyms:
+      - dotação
+      - orçamento previsto
+      - valor autorizado
+      - crédito orçamentário
+      - LOA+créditos
+  - name: empenhado
+    datatype: Decimal
+    description: Valor empenhado (reservado/comprometido) para a ação no ano.
+    unit: reais (R$), valores nominais, valor cheio
+    ai_context:
+      synonyms:
+      - empenho
+      - valor comprometido
+      - gasto empenhado
+  - name: liquidado
+    datatype: Decimal
+    description: Valor liquidado (bem ou serviço já entregue e verificado) para a ação no ano.
+    unit: reais (R$), valores nominais, valor cheio
+    ai_context:
+      synonyms:
+      - liquidação
+      - valor liquidado
+  - name: pago
+    datatype: Decimal
+    description: Valor efetivamente pago para a ação no ano.
+    unit: reais (R$), valores nominais, valor cheio
+    ai_context:
+      synonyms:
+      - pagamento
+      - valor pago
+      - desembolso
+      - gasto executado
+      - execução financeira
+- name: tb_orcamentos
+  source: dados_normalizados/tb_orcamentos.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 438
+  primary_key:
+  - id_orcamento
+  description: 'Tabela fato: id_orcamento (o mesmo de tb_geral), as quatro medidas (dotacao_atual, empenhado, liquidado, pago, iguais às de tb_geral) e as chaves estrangeiras fk_acao, fk_programa, fk_unidade e fk_ano. tb_geral é esta tabela já unida (JOIN) com as quatro tabelas de dimensão, com os IDs substituídos pelos nomes correspondentes.'
+  ai_context:
+    instructions: 'Para perguntas sobre a relação entre entidades (ex.: por quantos programas uma ação já passou, quantas ações um programa tem), pode ser mais direto usar as tabelas de dados_normalizados/.'
+  same_as: tb_geral
+- name: tb_acoes
+  source: dados_normalizados/tb_acoes.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 116
+  primary_key:
+  - id_acao
+  description: 'Dimensão: ações orçamentárias. 116 ações distintas, todas com nomes únicos.'
+  fields:
+  - name: id_acao
+    datatype: Integer
+    distinct_count: 116
+  - name: nome_acao
+    datatype: String
+    distinct_count: 116
+- name: tb_programas
+  source: dados_normalizados/tb_programas.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 13
+  primary_key:
+  - id_programa
+  description: 'Dimensão: programas orçamentários. 13 programas distintos.'
+  fields:
+  - name: id_programa
+    datatype: Integer
+    distinct_count: 13
+  - name: nome_programa
+    datatype: String
+    distinct_count: 13
+- name: tb_unidades_orcamentarias
+  source: dados_normalizados/tb_unidades_orcamentarias.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 2
+  primary_key:
+  - id_unidade
+  description: 'Dimensão: unidades orçamentárias (órgãos). Apenas 2 registros: AEB e MCTIC.'
+  fields:
+  - name: id_unidade
+    datatype: Integer
+    distinct_count: 2
+  - name: nome_unidade
+    datatype: String
+    distinct_count: 2
+- name: tb_anos
+  source: dados_normalizados/tb_anos.csv
+  role: secondary
+  csv:
+    delimiter: ','
+    quote: '"'
+    encoding: utf-8
+  row_count: 20
+  primary_key:
+  - id_ano
+  description: 'Dimensão: anos. 20 registros, anos de 2000 a 2019.'
+  fields:
+  - name: id_ano
+    datatype: Integer
+    distinct_count: 20
+  - name: data_ano
+    datatype: Integer
+    distinct_count: 20
+relationships:
+- name: tb_orcamentos__tb_acoes
+  from: tb_orcamentos
+  to: tb_acoes
+  from_columns:
+  - fk_acao
+  to_columns:
+  - id_acao
+  ai_context:
+    instructions: 'Uma mesma ação pode estar associada a mais de um programa ao longo dos anos: 34 das 116 ações aparecem sob mais de um programa em anos diferentes (reflexo de reorganizações do Plano Plurianual/classificação orçamentária). A relação ação↔programa não é fixa: para saber a qual programa uma ação pertenceu em determinado ano, olhe o registro daquele ano, sem assumir uma relação 1:1 permanente entre ação e programa.'
+- name: tb_orcamentos__tb_programas
+  from: tb_orcamentos
+  to: tb_programas
+  from_columns:
+  - fk_programa
+  to_columns:
+  - id_programa
+- name: tb_orcamentos__tb_unidades_orcamentarias
+  from: tb_orcamentos
+  to: tb_unidades_orcamentarias
+  from_columns:
+  - fk_unidade
+  to_columns:
+  - id_unidade
+  ai_context:
+    instructions: 'Cada unidade orçamentária está associada a vários programas (AEB: 11 programas; MCTIC: 7 programas), com alguma sobreposição possível entre unidades (ex.: programas administrativos/de gestão que existem em ambas).'
+- name: tb_orcamentos__tb_anos
+  from: tb_orcamentos
+  to: tb_anos
+  from_columns:
+  - fk_ano
+  to_columns:
+  - id_ano
+question_terms:
+- terms:
+  - gasto
+  - gastou
+  - pago
+  - pagamento
+  - desembolso
+  field: pago
+- terms:
+  - orçamento previsto
+  - dotação
+  - autorizado
+  field: dotacao_atual
+- terms:
+  - empenhado
+  - empenho
+  field: empenhado
+- terms:
+  - liquidado
+  - liquidação
+  field: liquidado
+ambiguities:
+- terms:
+  - orçamento
+  - valor do orçamento
+  - recursos
+  note: 'Sem qualificação, quando a pergunta pede um valor, não indicam nenhuma das quatro medidas (dotacao_atual, empenhado, liquidado, pago). As quatro medidas podem diferir bastante para o mesmo recorte: para a AEB em 2005, o valor autorizado soma cerca de R$ 206,8 milhões e o valor pago cerca de R$ 132,0 milhões.'
+- terms:
+  - quantas ações tiveram execução em ANO
+  - quantas ações tiveram gastos em ANO
+  note: 'Perguntas de contagem: contam os registros daquele ano, quaisquer que sejam os valores das medidas (registros com pago = 0 incluídos). Isso não é uma escolha de medida.'
+- terms:
+  - MCTI
+  note: 'MCT e MCTI são nomes anteriores do mesmo ministério (MCT → MCTI → MCTIC, criado em 2016), e o dataset usa o nome MCTIC em todos os anos. Mas "MCTI" também é o nome do ministério depois de 2019, período que os dados não cobrem: uma pergunta sobre o MCTI de 2020 em diante não pode ser respondida.'
+quality:
+- 438 registros no total, sem valores nulos, sem id_orcamento duplicado.
+- Nenhum valor monetário negativo.
+- Todas as chaves estrangeiras de tb_orcamentos são válidas (não há FK órfã).
+- Em 36 registros, pago = 0 (ação com dotação/empenho mas sem pagamento realizado no ano, comum em obras/projetos plurianuais).
+- Em 8 registros, empenhado é maior que dotacao_atual (provavelmente reflexo de créditos suplementares/remanejamentos não totalmente refletidos no campo de dotação informado). Ao comparar dotação com execução, considerar que pequenas inconsistências desse tipo existem nos dados originais.
+- Nem sempre vale dotacao_atual ≥ empenhado ≥ liquidado ≥ pago (ver item acima); as relações empenhado ≥ liquidado e liquidado ≥ pago, por outro lado, valem em todos os 438 registros.
+provenance:
+  generated_by: manual
+  reviewed_by: guilhermenovais

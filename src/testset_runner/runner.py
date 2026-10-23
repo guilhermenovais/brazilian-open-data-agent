@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from data_access.text_matching import TextMatchingConfig
-from qa_agent.answerer import QuestionAnswerer
+from qa_agent.answerer import QuestionAnswerer, briefing_config_of
 from qa_agent.models import FailureDetail, QuestionAnsweringResult
 from testset_runner.loader import TestsetLoader
 from testset_runner.matcher import DeterministicMatcher, MatchStrategy, NumericMatchStrategy
@@ -53,7 +53,8 @@ def run_testset(
     between attempts, and the recorded result is always the last attempt's.
 
     `text_matching` is recorded on the run as given (the answerer's own config; `None`
-    when the caller does not know it).
+    when the caller does not know it). The briefing configuration is read from the
+    answerer itself (`briefing_config_of`, 011 FR-010).
 
     `sleep` is a test seam so the wait sequence can be asserted without real waiting. A
     `KeyboardInterrupt` during a wait propagates out before `store.save`, so no partial
@@ -107,6 +108,7 @@ def run_testset(
         summary=summary,
         retry_policy=retry_policy,
         briefing_fingerprints=sorted(fingerprints),
+        briefing=briefing_config_of(answerer),
         text_matching=text_matching,
     )
     store.save(run)

@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from qa_agent.settings import REPO_ROOT, BriefingSettings
+
 # The agent's own classification of its answer (008 data-model.md):
 #   full                — answered in full from queried data;
 #   partial             — part answered, the rest declared as not covered;
@@ -91,6 +93,36 @@ class ConversationLogContext(BaseModel):
     """The system prompt version used, e.g. `"v3"`."""
 
 
+class BriefingConfig(BaseModel):
+    """Which briefings a run used and how they were rendered (011 research.md R13)."""
+
+    source: str
+    """`"markdown"` or `"structured"`."""
+    renderer: str | None = None
+    """`"yaml"` or `"markdown"`; `None` for the Markdown source, which is not rendered."""
+    root: str
+    """The briefings root, relative to the repository when it lies inside it."""
+
+    @classmethod
+    def from_settings(cls, settings: BriefingSettings) -> "BriefingConfig":
+        root = settings.root.resolve()
+        try:
+            shown = str(root.relative_to(REPO_ROOT.resolve()))
+        except ValueError:
+            shown = str(root)
+        return cls(
+            source=settings.source,
+            renderer=settings.renderer if settings.source == "structured" else None,
+            root=shown,
+        )
+
+
+class BriefingRecord(BriefingConfig):
+    """A `BriefingConfig` plus the fingerprint of the briefing text one answer used."""
+
+    fingerprint: str
+
+
 class AgentRunLogEntry(BaseModel):
     """FR-013's usage/research record — one per `answer_question` or `answer_turn` call.
 
@@ -106,3 +138,6 @@ class AgentRunLogEntry(BaseModel):
     conversation: ConversationLogContext | None = None
     """Set by `answer_turn`; `None` for `answer_question` and for log lines written
     before 008."""
+    briefing: BriefingRecord | None = None
+    """The briefing configuration and fingerprint of this answer (011 FR-010). `None` when
+    dataset selection failed, and for log lines written before 011."""

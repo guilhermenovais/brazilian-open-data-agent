@@ -41,7 +41,7 @@ from qa_agent.settings import AgentSettings
 from qa_agent.step_budget import RETRIEVAL_STEP_LIMIT
 
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
-BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings"
+BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings_markdown"
 DATASETS_ROOT = REPO_ROOT / "data" / "datasets"
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "qa_agent"
 DATASET_KEY = "orcamentos-aeb-csv"

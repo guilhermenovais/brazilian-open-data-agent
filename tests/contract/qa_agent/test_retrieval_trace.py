@@ -23,7 +23,7 @@ from qa_agent.run_log import JsonlRunLogger
 from qa_agent.settings import AgentSettings
 
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
-BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings"
+BRIEFINGS_ROOT = REPO_ROOT / "data" / "briefings_markdown"
 DATASETS_ROOT = REPO_ROOT / "data" / "datasets"
 SOURCE_IDENTIFIER = "dados_gerais/tb_geral.csv"
 AEB_UNIT_NAME = "Agência Espacial Brasileira"

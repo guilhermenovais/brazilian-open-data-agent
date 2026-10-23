@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from data_access.text_matching import TextMatchingConfig
-from qa_agent.models import FailureDetail, Outcome, RetrievalStep
+from qa_agent.models import BriefingConfig, FailureDetail, Outcome, RetrievalStep
 
 MatchStatus = Literal["matched", "not_matched", "needs_review", "errored"]
 Transition = Literal[
@@ -122,6 +122,9 @@ class TestRun(BaseModel):
     briefing_fingerprints: list[str] | None = None
     """Sorted distinct fingerprints of the briefings used (normally one). `[]` if every
     question failed dataset selection. `None` means not recorded (the run predates 008)."""
+    briefing: BriefingConfig | None = None
+    """The briefing source, renderer and root the answerer read. `None` means not recorded
+    (the run predates 011)."""
     text_matching: TextMatchingConfig | None = None
     """The text-matching config the data tools used. `None` means a pre-009 run (not
     recorded). Information only: `compare` never treats a difference as incompatible."""
@@ -154,3 +157,9 @@ class RunComparison(BaseModel):
     briefing_fingerprints_differ: bool = False
     """`briefing_fingerprints_a != briefing_fingerprints_b` (so two `None`s don't differ).
     Never affects transitions."""
+    briefing_a: BriefingConfig | None = None
+    """Run A's briefing configuration, or `None` if not recorded. Information only."""
+    briefing_b: BriefingConfig | None = None
+    briefing_config_differ: bool = False
+    """`briefing_a != briefing_b` (so two `None`s don't differ). Information only: a
+    different briefing never makes runs incompatible (011 US2-5)."""
