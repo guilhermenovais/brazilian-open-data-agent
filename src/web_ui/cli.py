@@ -9,8 +9,10 @@ agent config only. For every flag/env pair, an explicitly-passed flag wins (FR-0
 `--history-char-limit` (008) falls back to `QA_AGENT_HISTORY_CHAR_LIMIT`, then 16000: the
 characters of earlier turns sent with each chat message (008 contracts/cli.md).
 
-`--prompt-version` is validated at startup, but chat messages go through `answer_turn`,
-which always uses the conversational `v3` prompt.
+`--prompt-version` falls back to `QA_AGENT_PROMPT_VERSION`, then v4. It is validated at
+startup and governs the chat: one prompt version serves both answering paths (012 FR-011).
+`--no-ambiguity-check` falls back to `QA_AGENT_AMBIGUITY_CHECK` (0/false/off or
+1/true/on), then on: the same switch as `testset_runner` (012).
 """
 
 import argparse
@@ -21,8 +23,10 @@ import sys
 
 import uvicorn
 
+from qa_agent.ambiguity import ambiguity_check_from
 from qa_agent.answerer import QaAgentQuestionAnswerer
 from qa_agent.exceptions import UnknownPromptVersionError
+from qa_agent.prompt_loader import DEFAULT_PROMPT_VERSION
 from web_ui.app import create_app
 from web_ui.settings import WebServerSettings
 
@@ -36,6 +40,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
     parser.add_argument("--history-char-limit")
+    parser.add_argument(
+        "--no-ambiguity-check",
+        action="store_true",
+        help="Skip the ambiguity check (env QA_AGENT_AMBIGUITY_CHECK=0|false|off)",
+    )
     return parser
 
 
@@ -75,7 +84,9 @@ def main() -> None:
         sys.exit(1)
     base_url = args.base_url or os.environ.get("QA_AGENT_BASE_URL")
     api_key = args.api_key or os.environ.get("QA_AGENT_API_KEY")
-    prompt_version = args.prompt_version or os.environ.get("QA_AGENT_PROMPT_VERSION")
+    prompt_version = (
+        args.prompt_version or os.environ.get("QA_AGENT_PROMPT_VERSION") or DEFAULT_PROMPT_VERSION
+    )
     history_char_limit = _parse_history_char_limit(
         args.history_char_limit
         or os.environ.get("QA_AGENT_HISTORY_CHAR_LIMIT")
@@ -83,6 +94,13 @@ def main() -> None:
     )
     if history_char_limit is None:
         print("Error: --history-char-limit must be an integer >= 0.", file=sys.stderr)
+        sys.exit(1)
+    try:
+        ambiguity_check = ambiguity_check_from(
+            args.no_ambiguity_check, os.environ.get("QA_AGENT_AMBIGUITY_CHECK")
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}.", file=sys.stderr)
         sys.exit(1)
 
     # Built before the port check, so an unknown prompt version fails before any bind.
@@ -92,6 +110,7 @@ def main() -> None:
             base_url,
             api_key=api_key,
             prompt_version=prompt_version,
+            ambiguity_check=ambiguity_check,
             history_char_limit=history_char_limit,
         )
     except UnknownPromptVersionError as exc:
@@ -118,6 +137,7 @@ def main() -> None:
 
     print(f"Chat UI available at: http://{settings.host}:{settings.port}")
     print(f"Conversation history limit: {history_char_limit} characters")
+    print(f"Ambiguity check: {'on' if ambiguity_check.enabled else 'off'}")
     uvicorn.run(app, host=settings.host, port=settings.port)
 
 

@@ -1,0 +1,45 @@
+{
+  "measure_section_heading": "Qual medida a pergunta pede",
+  "ambiguous_wordings": [
+    "orçamento",
+    "valor do orçamento",
+    "recursos"
+  ],
+  "measure_names": [
+    "valor autorizado (dotação)",
+    "valor empenhado",
+    "valor liquidado",
+    "valor pago"
+  ],
+  "names_source": "dados_gerais/tb_geral.csv",
+  "period_field": "data_ano",
+  "entity_fields": [
+    {
+      "field": "nome_acao",
+      "label": "ação",
+      "nouns": [
+        "ação",
+        "ações",
+        "atividade",
+        "projeto",
+        "iniciativa"
+      ]
+    },
+    {
+      "field": "nome_programa",
+      "label": "programa",
+      "nouns": [
+        "programa",
+        "programas"
+      ]
+    }
+  ],
+  "prompt_slots": {
+    "longest_wording_example": "\"orçamento previsto\" e não só \"orçamento\"",
+    "subject_parts": "de qual órgão, ação ou programa e de qual período",
+    "domain_summary": "execução orçamentária organizada em ações e programas",
+    "reference_scope": "a uma ação ou a um programa",
+    "reference_examples": "\"uma ação\" ou \"aquela do satélite\"",
+    "reference_exclusions": "órgãos (AEB, MCTIC), anos nem medidas"
+  }
+}

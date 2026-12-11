@@ -1,0 +1,7 @@
+DIFF #21: frozen=answer product=ask_measure | Qual foi o orçamento total (dotação) do ano de 2002?
+DIFF #25: frozen=answer product=ask_measure | Qual foi o orçamento total (dotação) do ano de 2010?
+DIFF #29: frozen=answer product=ask_measure | Quantas ações orçamentárias diferentes constam no orçamento de 2008?
+DIFF clarification-insufficient-01 t1: frozen=ask_entity product=ask_subject | Quero saber quanto foi gasto em uma ação.
+DIFF long-conversation-01 t13: frozen=answer product=check_failed | Quanto foi pago pela AEB em 2008?
+DIFF m01: frozen=ask_entity product=answer | Quanto foi pago para o desenvolvimento de satélites de sensoriamento r
+6 differing decisions of 128

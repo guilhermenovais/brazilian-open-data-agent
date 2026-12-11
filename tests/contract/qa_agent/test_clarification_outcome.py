@@ -9,6 +9,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from dataset_selector.briefing import FileBriefingSource
+from qa_agent.ambiguity import FileCheckVocabularySource
 from dataset_selector.capabilities import select_dataset
 from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.selector import StaticDatasetSelector
@@ -90,12 +91,34 @@ def test_008_us4_3_answerer_rejects_unknown_version(monkeypatch) -> None:
 
 def test_008_us4_answerer_exposes_resolved_version(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.delenv("QA_AGENT_PROMPT_VERSION", raising=False)
+    monkeypatch.delenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", raising=False)
     logs = {
         "selection_log_path": tmp_path / "selections.jsonl",
         "run_log_path": tmp_path / "runs.jsonl",
     }
     assert QaAgentQuestionAnswerer("m", prompt_version="v1", **logs).prompt_version == "v1"
-    assert QaAgentQuestionAnswerer("m", **logs).prompt_version == "v2"
+    assert QaAgentQuestionAnswerer("m", **logs).prompt_version == "v4"
+
+
+# --- 012: one prompt version for both paths --------------------------------------------
+
+
+def test_012_answerer_takes_the_011_conversation_env_var(monkeypatch, tmp_path: Path) -> None:
+    """The 011 env var still sets the (now single) prompt version (012 research R10)."""
+    monkeypatch.delenv("QA_AGENT_PROMPT_VERSION", raising=False)
+    monkeypatch.setenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", "v3")
+    logs = {
+        "selection_log_path": tmp_path / "selections.jsonl",
+        "run_log_path": tmp_path / "runs.jsonl",
+    }
+    assert QaAgentQuestionAnswerer("m", **logs).prompt_version == "v3"
+
+
+def test_012_answerer_has_no_conversation_prompt_version(tmp_path: Path) -> None:
+    answerer = QaAgentQuestionAnswerer(
+        "m", selection_log_path=tmp_path / "s.jsonl", run_log_path=tmp_path / "r.jsonl"
+    )
+    assert not hasattr(answerer, "conversation_prompt_version")
 
 
 def test_008_us4_6_result_carries_briefing_fingerprint(monkeypatch, tmp_path: Path) -> None:
@@ -147,6 +170,7 @@ def test_008_selection_failure_has_no_fingerprint(tmp_path: Path) -> None:
         selection_logger=JsonlSelectionLogger(tmp_path / "selections.jsonl"),
         run_logger=JsonlRunLogger(tmp_path / "runs.jsonl"),
         settings=AgentSettings(model_name="test", instrument=False),
+        vocabulary_source=FileCheckVocabularySource(tmp_path),
     )
 
     assert result.errored is True

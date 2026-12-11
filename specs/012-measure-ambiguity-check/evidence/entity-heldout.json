@@ -1,0 +1,24 @@
+{
+  "written": "2026-12-11, before any run of the entity rule on these cases; labels are not changed after the run",
+  "label_rule": "ask_entity when a person reading the message could not tell which single action or program is meant: an indefinite reference, or a singular reference that fits several actions/programs existing in the year asked (checked against tb_geral.csv names). answer otherwise.",
+  "cases": [
+    {"id": "h01", "history": [], "message": "Quanto foi pago para um programa da AEB em 2012?", "expected": "ask_entity", "why": "indefinite"},
+    {"id": "h02", "history": [], "message": "Quanto foi empenhado na ação de capacitação em 2008?", "expected": "ask_entity", "why": "2 capacitação actions exist in 2008"},
+    {"id": "h03", "history": [], "message": "Quanto foi pago na ação de foguetes em 2012?", "expected": "ask_entity", "why": "2 foguete actions exist in 2012"},
+    {"id": "h04", "history": [], "message": "Quanto foi pago na ação de infraestrutura em 2006?", "expected": "ask_entity", "why": "3 infra-estrutura/infraestrutura actions exist in 2006"},
+    {"id": "h05", "history": [["Quanto a AEB pagou em 2015?", "Em 2015, a AEB pagou R$ 98.000.000,00."]], "message": "e numa ação específica, quanto foi?", "expected": "ask_entity", "why": "indefinite, contracted article"},
+    {"id": "h06", "history": [], "message": "Quanto o MCTIC pagou para algum programa de gestão em 2017?", "expected": "ask_entity", "why": "indefinite; 2 gestão programs exist in 2017"},
+    {"id": "h07", "history": [["Quero saber o valor pago de um programa.", "Qual programa você quer consultar? Informe o nome do programa."]], "message": "o de política", "expected": "ask_entity", "why": "2 programs contain 'política'"},
+    {"id": "h08", "history": [], "message": "Quanto foi pago para Formação de Astronautas em 2006?", "expected": "answer", "why": "one action"},
+    {"id": "h09", "history": [], "message": "Qual foi o valor empenhado no programa Política Espacial em 2014?", "expected": "answer", "why": "exact program name"},
+    {"id": "h10", "history": [], "message": "Qual programa teve o maior valor pago em 2016?", "expected": "answer", "why": "the program is what is asked for"},
+    {"id": "h11", "history": [], "message": "Quanto foi pago para Experimentos em Microgravidade?", "expected": "answer", "why": "one action, no year"},
+    {"id": "h12", "history": [["Quanto foi pago para Formação de Astronautas em 2006?", "Em 2006, foram pagos R$ 1.000.000,00 para Formação de Astronautas."]], "message": "e quanto foi empenhado nessa ação?", "expected": "answer", "why": "demonstrative; conversation named the action"},
+    {"id": "h13", "history": [], "message": "Quanto foi pago para o auxílio-transporte dos servidores em 2015?", "expected": "answer", "why": "one transporte action in 2015 (variants in other years)"},
+    {"id": "h14", "history": [], "message": "Quanto foi pago para a ação de turismo espacial em 2010?", "expected": "answer", "why": "no match: the agent reports nothing matches"},
+    {"id": "h15", "history": [], "message": "Quantas ações o programa Nacional de Atividades Espaciais teve em 2005?", "expected": "answer", "why": "one program"},
+    {"id": "h16", "history": [], "message": "Quanto foi pago ao Laboratório de Integração e Testes em 2012?", "expected": "answer", "why": "one action"},
+    {"id": "h17", "history": [], "message": "Quanto foi empenhado para o CBERS-4 em 2010?", "expected": "answer", "why": "one CBERS-4 action in 2010"},
+    {"id": "h18", "history": [], "message": "Quanto foi pago em contribuições a organismos internacionais em 2018?", "expected": "answer", "why": "one organismos internacionais action in 2018"}
+  ]
+}

@@ -17,6 +17,7 @@ from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.models import DatasetSelectionResult
 from dataset_selector.selector import StaticDatasetSelector
 from dataset_selector.usage_log import JsonlSelectionLogger
+from qa_agent.ambiguity import FileCheckVocabularySource
 from qa_agent.capabilities import (
     _NO_DATASET_ANSWER,
     _PROCESSING_FAILED_ANSWER,
@@ -141,6 +142,7 @@ def test_dataset_selection_failure_is_described_and_never_transient(tmp_path: Pa
         selection_logger=JsonlSelectionLogger(tmp_path / "selections.jsonl"),
         run_logger=run_logger,
         settings=_settings(),
+        vocabulary_source=FileCheckVocabularySource(tmp_path),
     )
 
     assert result.errored is True

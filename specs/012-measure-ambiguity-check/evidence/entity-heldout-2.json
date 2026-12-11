@@ -1,0 +1,26 @@
+{
+  "written": "2026-12-11, after held-out set 1's run and before any run of the split-call rule; labels are not changed after the run",
+  "label_rule": "Same as entity-heldout.json: ask_entity when a person reading the message could not tell which single action or program is meant (an indefinite reference, or a singular reference that fits several actions/programs existing in the year asked, checked against tb_geral.csv); answer otherwise.",
+  "cases": [
+    {"id": "k01", "history": [], "message": "Quanto a AEB empenhou em uma ação de satélite em 2010?", "expected": "ask_entity", "why": "indefinite; 11 satellite actions in 2010"},
+    {"id": "k02", "history": [], "message": "Quanto foi pago no projeto do satélite sino-brasileiro em 2011?", "expected": "ask_entity", "why": "CBERS-3 and CBERS-4 both exist in 2011"},
+    {"id": "k03", "history": [["Quero o valor empenhado de uma ação em 2007.", "Qual ação você quer consultar? Informe o nome da ação."]], "message": "a de Alcântara", "expected": "ask_entity", "why": "2 Alcântara actions in 2007"},
+    {"id": "k04", "history": [], "message": "Quanto foi pago a algum auxílio dos servidores em 2016?", "expected": "ask_entity", "why": "indefinite; 4 auxílio actions in 2016"},
+    {"id": "k05", "history": [], "message": "Quanto foi pago na ação de infra-estrutura em 2005?", "expected": "ask_entity", "why": "3 infra-estrutura actions in 2005"},
+    {"id": "k06", "history": [["Quanto foi empenhado pela AEB em 2010?", "Em 2010, a AEB empenhou R$ 250.000.000,00."]], "message": "e em uma das ações de satélite?", "expected": "ask_entity", "why": "indefinite; 11 satellite actions in 2010"},
+    {"id": "k07", "history": [], "message": "Quanto foi pago para alguma ação da AEB em 2014?", "expected": "ask_entity", "why": "indefinite, with the unit attached"},
+    {"id": "k08", "history": [["Quero saber quanto foi liquidado em um programa em 2017.", "Qual programa você quer consultar? Informe o nome do programa."]], "message": "o de gestão", "expected": "ask_entity", "why": "2 gestão programs in 2017"},
+    {"id": "k09", "history": [], "message": "Quanto foi pago para o Desenvolvimento do Satélite Amazônia-1 em 2012?", "expected": "answer", "why": "exact action name"},
+    {"id": "k10", "history": [], "message": "Quanto foi empenhado no Satélite Lattes em 2010?", "expected": "answer", "why": "one action"},
+    {"id": "k11", "history": [], "message": "Qual ação teve o maior valor empenhado em 2011?", "expected": "answer", "why": "the action is what is asked for"},
+    {"id": "k12", "history": [], "message": "Quantos programas a AEB teve em 2009?", "expected": "answer", "why": "count, no reference"},
+    {"id": "k13", "history": [["Quanto foi pago para Experimentos em Microgravidade em 2001?", "Em 2001, foram pagos R$ 500.000,00 para Experimentos em Microgravidade."]], "message": "e quanto foi empenhado nessa mesma ação?", "expected": "answer", "why": "demonstrative; conversation named the action"},
+    {"id": "k14", "history": [], "message": "Quanto foi pago para a infraestrutura de apoio às atividades espaciais em 2011?", "expected": "answer", "why": "one action in 2011"},
+    {"id": "k15", "history": [], "message": "Quanto foi pago em ajuda de custo para moradia em 2017?", "expected": "answer", "why": "one action"},
+    {"id": "k16", "history": [], "message": "Quanto foi pago para o Centro Regional Sul de Pesquisas Espaciais em 2005?", "expected": "answer", "why": "one action"},
+    {"id": "k17", "history": [], "message": "Quanto o MCTIC pagou de benefícios obrigatórios aos servidores em 2018?", "expected": "answer", "why": "one action"},
+    {"id": "k18", "history": [], "message": "Quanto foi pago para a ação de mineração lunar em 2012?", "expected": "answer", "why": "no match: the agent reports nothing matches"},
+    {"id": "k19", "history": [], "message": "Qual foi o valor pago pelo programa Política Espacial em 2017?", "expected": "answer", "why": "exact program name"},
+    {"id": "k20", "history": [], "message": "Quanto foi liquidado no programa de gestão e manutenção do ministério em 2015?", "expected": "answer", "why": "one such program in 2015"}
+  ]
+}

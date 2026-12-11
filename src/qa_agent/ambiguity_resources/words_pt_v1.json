@@ -1,0 +1,33 @@
+{
+  "indefinite": [
+    "uma",
+    "um",
+    "alguma",
+    "algum"
+  ],
+  "demonstrative": [
+    "aquela",
+    "aquele",
+    "essa",
+    "esse",
+    "nessa",
+    "nesse",
+    "naquela",
+    "naquele",
+    "dessa",
+    "desse",
+    "daquela",
+    "daquele",
+    "esta",
+    "este"
+  ],
+  "list_joiner": {
+    "separator": ", ",
+    "last": " ou "
+  },
+  "replies": {
+    "ask_subject": "Não ficou claro a que sua pergunta se refere. Pode reformulá-la com mais detalhes?",
+    "ask_measure": "Sua pergunta pode se referir a valores diferentes: {measures}. Qual deles você quer saber?",
+    "ask_entity": "Não ficou claro a qual {labels} você se refere. Pode informar o nome?"
+  }
+}

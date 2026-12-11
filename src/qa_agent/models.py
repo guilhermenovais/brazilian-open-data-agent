@@ -13,6 +13,11 @@ from pydantic import BaseModel, Field
 #                         clarifying question with no dataset values.
 Outcome = Literal["full", "partial", "none", "needs_clarification"]
 
+# The ambiguity check's decision for one turn (012 FR-010), in the order the rule tries
+# them; `check_failed` is outside that order: the check raised and the agent answers.
+CheckDecision = Literal["ask_subject", "ask_measure", "ask_entity", "answer", "check_failed"]
+ASK_DECISIONS: frozenset[str] = frozenset({"ask_subject", "ask_measure", "ask_entity"})
+
 
 class AgentAnswer(BaseModel):
     """The `Agent`'s structured `output_type` — the model's own final turn."""
@@ -58,6 +63,67 @@ class FailureDetail(BaseModel):
     only when waiting."""
 
 
+class MeasureReading(BaseModel):
+    """The measure call's validated output (012 data-model.md). The field descriptions the
+    model sees come from the check prompt file; these are the fixed names and types."""
+
+    termos_de_medida: list[str]
+    """The measure words found in the message. Read by the rule."""
+    assunto_na_mensagem: bool
+    """Recorded only."""
+    contexto_suficiente: bool
+    """Rule 1: `False` asks what the message refers to."""
+    medida: Literal["indicada", "herdada", "ambigua", "nao_se_aplica"]
+    """The model's own label. Recorded only."""
+
+
+class ReferenceReading(BaseModel):
+    """The reference call's validated output: the references, copied as written."""
+
+    mencoes: list[str]
+
+
+class ReferenceResolution(BaseModel):
+    """How one reference was resolved against the dataset's names (012 FR-016).
+
+    `kind`:
+    - `not_literal`: not in the current message, so it is ignored;
+    - `bare`: no content word and no leading indefinite ("qual ação");
+    - `indefinite`: no content word, and the first word is an indefinite article;
+    - `exact`: equals a name in the counted rows;
+    - `matches`: `match_count` distinct names contain it.
+    """
+
+    reference: str
+    kind: Literal["not_literal", "bare", "indefinite", "exact", "matches"]
+    match_count: int | None = None
+    """Set only for `matches`."""
+    fields: list[str] = []
+    """Checked fields with ≥ 1 match (`matches`), or whose nouns appear (`indefinite`)."""
+
+    @property
+    def identified(self) -> bool:
+        return self.kind == "exact" or (self.kind == "matches" and self.match_count == 1)
+
+    @property
+    def several(self) -> bool:
+        return self.kind == "matches" and (self.match_count or 0) > 1
+
+
+class AmbiguityCheckResult(BaseModel):
+    """One checked turn's readings and decision (012 FR-010)."""
+
+    decision: CheckDecision
+    measure_reading: MeasureReading | None = None
+    """`None` only if the measure call failed."""
+    counted_measure_words: list[str] = []
+    """Normalized; the measure words literally in the message (FR-004)."""
+    references: list[ReferenceResolution] | None = None
+    """`None` when the reference call did not run."""
+    failure: FailureDetail | None = None
+    """Set only with `check_failed`."""
+
+
 class QuestionAnsweringResult(BaseModel):
     """`answer_question`'s public return type."""
 
@@ -73,6 +139,8 @@ class QuestionAnsweringResult(BaseModel):
             "SHA-256 hex of the dataset briefing used; None when dataset selection failed"
         ),
     )
+    ambiguity: AmbiguityCheckResult | None = None
+    """The ambiguity check's result; `None` when the check is off or selection failed."""
 
 
 class ConversationLogContext(BaseModel):
@@ -106,3 +174,7 @@ class AgentRunLogEntry(BaseModel):
     conversation: ConversationLogContext | None = None
     """Set by `answer_turn`; `None` for `answer_question` and for log lines written
     before 008."""
+    ambiguity: AmbiguityCheckResult | None = None
+    """`None` when the check is off, when dataset selection failed, and before 012."""
+    prompt_version: str | None = None
+    """The system prompt version used, on both paths from 012 on; `None` on older lines."""

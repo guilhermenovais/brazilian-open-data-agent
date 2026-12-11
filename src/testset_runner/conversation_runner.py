@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Literal
 
 from data_access.text_matching import TextMatchingConfig
+from qa_agent.ambiguity import AmbiguityCheckConfig
 from qa_agent.answerer import ConversationalAnswerer
-from qa_agent.capabilities import CONVERSATION_PROMPT_VERSION
+from qa_agent.prompt_loader import DEFAULT_PROMPT_VERSION
 from qa_agent.conversation import ConversationContext, ConversationTurn, fit_history
 from qa_agent.models import FailureDetail, QuestionAnsweringResult
 from testset_runner.conversation_loader import ConversationTestsetLoader
@@ -31,7 +32,7 @@ from testset_runner.conversation_models import (
     TurnStatus,
 )
 from testset_runner.grounding import ungrounded_figures
-from testset_runner.matcher import MatchStrategy, NumericMatchStrategy
+from testset_runner.matcher import MatchStrategy, NumericMatchStrategy, grade_outcome
 from testset_runner.models import RetryPolicy, TargetConfiguration
 from testset_runner.runner import _RUN_ID_FORMAT, _UNKNOWN_DATASET_KEY, _ask_with_retry
 from testset_runner.store import ConversationRunStore
@@ -47,10 +48,11 @@ def run_conversations(
     answerer: ConversationalAnswerer,
     store: ConversationRunStore,
     history_char_limit: int,
-    prompt_version: str = CONVERSATION_PROMPT_VERSION,
+    prompt_version: str = DEFAULT_PROMPT_VERSION,
     matcher: MatchStrategy = NumericMatchStrategy(),
     retry_policy: RetryPolicy = RetryPolicy(),
     text_matching: TextMatchingConfig | None = None,
+    ambiguity_check: AmbiguityCheckConfig | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> ConversationRun:
     """Replays every scripted conversation, scores its turns, and saves one `ConversationRun`.
@@ -111,6 +113,7 @@ def run_conversations(
         results=results,
         summary=_summarize(results),
         text_matching=text_matching,
+        ambiguity_check=ambiguity_check,
     )
     store.save(run)
     return run
@@ -146,12 +149,13 @@ def _turn_result(
         attempts=attempts,
         failed_attempts=failed_attempts,
         failure=result.failure if result.errored else None,
+        ambiguity=result.ambiguity,
     )
 
 
 def _score(turn: ScriptedTurn, result: QuestionAnsweringResult, matcher: MatchStrategy) -> TurnStatus:
-    """`errored`, else `unscored`, else the worst of the numeric grade and the exact
-    outcome check (`not_matched` < `needs_review` < `matched`)."""
+    """`errored`, else `unscored`, else the worst of the numeric grade and the outcome
+    grade, `grade_outcome` (`not_matched` < `needs_review` < `matched`)."""
     if result.errored:
         return "errored"
     if not turn.is_scored:
@@ -160,7 +164,7 @@ def _score(turn: ScriptedTurn, result: QuestionAnsweringResult, matcher: MatchSt
     if turn.expected is not None:
         grades.append(matcher.evaluate(turn.expected, result.answer))
     if turn.expected_outcome is not None:
-        grades.append("matched" if result.outcome == turn.expected_outcome else "not_matched")
+        grades.append(grade_outcome(turn.expected_outcome, result.outcome, result.answer))
     return min(grades, key=lambda grade: _GRADE_ORDER[grade])
 
 

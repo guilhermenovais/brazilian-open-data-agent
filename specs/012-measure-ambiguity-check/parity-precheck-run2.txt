@@ -1,0 +1,3 @@
+DIFF clarification-01 t1: frozen=ask_subject product=ask_measure | Me fale sobre o orçamento.
+DIFF clarification-insufficient-01 t1: frozen=ask_subject product=ask_entity | Quero saber quanto foi gasto em uma ação.
+2 differing decisions of 128

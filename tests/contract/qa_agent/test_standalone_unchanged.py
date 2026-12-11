@@ -1,10 +1,12 @@
-"""SC-007 / FR-014 regression: the standalone path's model input is unchanged by 008.
+"""008 SC-007 / FR-014 regression on the shared agent helper, `_answer_with_selection`.
 
-`_answer_with_selection` gained keyword-only `history`, `prompt_version` and `log_context`
-parameters for the conversational path. With their defaults, which is how `answer_question`
-calls it, the model must still receive exactly one request holding only the question and
-the instructions of `settings.prompt_version` (here pinned to v1, so the input is the same
-as before either 008 feature), and the run log must record `"conversation": null`.
+Since 012 the standalone `answer_question` is the first turn of a new chat: it goes through
+the same `_answer` as `answer_turn` (selection, ambiguity check, agent), with no history and
+no conversation block (012 FR-011; the full equality is `test_path_equality.py`). These
+assertions stay about the helper: with its keyword defaults (no `history`, no
+`log_context`, no check result), the model receives exactly one request holding only the
+question and the instructions of `settings.prompt_version` (here pinned to v1, so the
+input is the same as before 008), and the run log records `"conversation": null`.
 """
 
 import json

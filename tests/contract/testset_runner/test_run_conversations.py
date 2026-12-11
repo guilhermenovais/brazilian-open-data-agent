@@ -8,8 +8,15 @@ from pathlib import Path
 import pytest
 
 from data_access.text_matching import TextMatchingConfig
+from qa_agent.ambiguity import AmbiguityCheckConfig
 from qa_agent.conversation import ConversationContext
-from qa_agent.models import FailureDetail, QuestionAnsweringResult, RetrievalStep
+from qa_agent.models import (
+    AmbiguityCheckResult,
+    FailureDetail,
+    MeasureReading,
+    QuestionAnsweringResult,
+    RetrievalStep,
+)
 from testset_runner.conversation_models import ConversationRun
 from testset_runner.conversation_runner import run_conversations
 from testset_runner.exceptions import TestsetLoadError
@@ -197,7 +204,9 @@ def test_ungrounded_figures_are_recorded_per_turn(tmp_path: Path) -> None:
 
 def test_summary_counts_only_scored_turns_overall_and_by_category(tmp_path: Path) -> None:
     def respond(message: str, context: ConversationContext) -> QuestionAnsweringResult:
-        return _ok("R$ 42", outcome="none" if message == "e em 2016?" and context.turn_index == 1 else "full")
+        if message == "e em 2016?" and context.turn_index == 1:
+            return _ok("A que se refere a pergunta?", outcome="none")
+        return _ok("R$ 42")
 
     conversations = [
         {
@@ -274,7 +283,7 @@ def test_the_saved_run_round_trips_through_the_json_store(tmp_path: Path) -> Non
 
     assert loaded == run
     assert loaded.history_char_limit == 16_000
-    assert loaded.prompt_version == "v3"
+    assert loaded.prompt_version == "v4"
 
 
 def test_a_testset_load_error_saves_nothing(tmp_path: Path) -> None:
@@ -306,3 +315,162 @@ def test_009_text_matching_is_recorded_and_round_trips(tmp_path: Path) -> None:
 
 def test_009_text_matching_not_given_is_recorded_as_none(tmp_path: Path) -> None:
     assert _run(tmp_path, TWO_CONVERSATIONS, RecordingAnswerer()).text_matching is None
+
+
+# --- 011: outcome grading shared with the standalone matcher (contracts/conversation-grading.md)
+
+
+@pytest.mark.parametrize(
+    "expected_outcome,outcome,answer,status",
+    [
+        (
+            "needs_clarification",
+            "needs_clarification",
+            "Você quer o valor autorizado, empenhado, liquidado ou pago em 2005?",
+            "matched",
+        ),
+        (
+            "needs_clarification",
+            "needs_clarification",
+            "Antes vimos R$ 206.805.295 autorizado. Você quer o valor empenhado ou pago em 2005?",
+            "not_matched",
+        ),
+        (
+            "needs_clarification",
+            "needs_clarification",
+            "Você quer o valor autorizado ou pago do satélite Amazônia-1 em 2005?",
+            "matched",
+        ),
+        ("needs_clarification", "full", "O valor foi R$ 206.805.295.", "not_matched"),
+        ("none", "none", "Não há dados para 2025, nem 12,5% de variação a informar.", "not_matched"),
+        ("none", "none", "A base cobre de 2000 a 2019.", "matched"),
+    ],
+    ids=[
+        "clarification-no-amount",
+        "clarification-with-amount",
+        "clarification-year-and-name-digits",
+        "clarification-outcome-mismatch",
+        "none-with-percentage",
+        "none-with-years-only",
+    ],
+)
+def test_011_expected_outcome_turns_are_graded_with_grade_outcome(
+    tmp_path: Path, expected_outcome: str, outcome: str, answer: str, status: str
+) -> None:
+    answerer = RecordingAnswerer(lambda message, context: _ok(answer, outcome=outcome))
+    turn = {"message": "e em 2005?", "expected_outcome": expected_outcome}
+    run = _run(tmp_path, [{"id": "c", "category": "cat", "turns": [turn]}], answerer)
+
+    assert run.results[0].turns[0].status == status
+
+
+def test_011_full_turn_with_expected_number_stays_matched(tmp_path: Path) -> None:
+    answerer = RecordingAnswerer(lambda message, context: _ok("O valor pago foi R$ 206.805.295.", outcome="full"))
+    turn = {"message": "Quanto foi pago em 2005?", "expected": "206805295", "expected_outcome": "full"}
+    run = _run(tmp_path, [{"id": "c", "category": "cat", "turns": [turn]}], answerer)
+
+    assert run.results[0].turns[0].status == "matched"
+
+
+# --- 011: conversational prompt version recorded on the run (contracts/conversation-prompt-version.md)
+
+
+def test_011_prompt_version_defaults_to_v4(tmp_path: Path) -> None:
+    run = run_conversations(
+        _write(tmp_path, TWO_CONVERSATIONS),
+        TargetConfiguration(model_name="fake"),
+        answerer=RecordingAnswerer(),
+        store=RecordingStore(),
+        history_char_limit=16_000,
+        retry_policy=RetryPolicy(max_attempts=1),
+        sleep=lambda _seconds: None,
+    )
+
+    assert run.prompt_version == "v4"
+    assert run.target.prompt_version is None
+
+
+def test_011_an_explicit_prompt_version_is_recorded_as_given(tmp_path: Path) -> None:
+    run = _run(tmp_path, TWO_CONVERSATIONS, RecordingAnswerer(), prompt_version="v3")
+
+    assert run.prompt_version == "v3"
+    assert run.target.prompt_version is None
+
+
+# --- 012 US4: the ambiguity check recorded on the run (contracts/paths-and-records.md)
+
+
+def _ambiguity(decision: str = "ask_measure") -> AmbiguityCheckResult:
+    return AmbiguityCheckResult(
+        decision=decision,  # type: ignore[arg-type]
+        measure_reading=MeasureReading(
+            termos_de_medida=["valor"],
+            assunto_na_mensagem=True,
+            contexto_suficiente=True,
+            medida="ambigua",
+        ),
+        counted_measure_words=["valor"],
+    )
+
+
+# One result per message of TWO_CONVERSATIONS ("e em 2016?" appears in both conversations).
+_AMBIGUITY_BY_MESSAGE: dict[str, AmbiguityCheckResult | None] = {
+    "Quanto foi pago em 2015?": _ambiguity("answer"),
+    "e em 2016?": _ambiguity("ask_measure"),
+    "e em 2017?": None,
+}
+
+
+def _answer_with_ambiguity(message: str, context: ConversationContext) -> QuestionAnsweringResult:
+    ambiguity = _AMBIGUITY_BY_MESSAGE[message]
+    return QuestionAnsweringResult(
+        answer=f"resposta para {message}",
+        dataset_key=DATASET_KEY,
+        outcome="needs_clarification" if ambiguity and ambiguity.decision == "ask_measure" else "full",
+        ambiguity=ambiguity,
+    )
+
+
+def _turn_ambiguities(run: ConversationRun) -> list[AmbiguityCheckResult | None]:
+    return [turn.ambiguity for conversation in run.results for turn in conversation.turns]
+
+
+EXPECTED_TURN_AMBIGUITIES = [
+    _AMBIGUITY_BY_MESSAGE["Quanto foi pago em 2015?"],
+    _AMBIGUITY_BY_MESSAGE["e em 2016?"],
+    _AMBIGUITY_BY_MESSAGE["e em 2017?"],
+    _AMBIGUITY_BY_MESSAGE["e em 2016?"],
+]
+
+
+def test_012_ambiguity_check_config_and_turn_results_are_recorded(tmp_path: Path) -> None:
+    config = AmbiguityCheckConfig(enabled=True)
+    store = JsonFileConversationRunStore(tmp_path / "runs")
+    run = _run(
+        tmp_path,
+        TWO_CONVERSATIONS,
+        RecordingAnswerer(_answer_with_ambiguity),
+        store=store,
+        ambiguity_check=config,
+    )
+
+    assert run.ambiguity_check == config
+    assert _turn_ambiguities(run) == EXPECTED_TURN_AMBIGUITIES
+    reloaded = store.load(tmp_path / "runs" / f"{run.run_id}.json")
+    assert reloaded.ambiguity_check == config
+    assert _turn_ambiguities(reloaded) == EXPECTED_TURN_AMBIGUITIES
+
+
+def test_012_a_disabled_check_config_is_recorded_as_given(tmp_path: Path) -> None:
+    config = AmbiguityCheckConfig(enabled=False)
+    run = _run(tmp_path, TWO_CONVERSATIONS, RecordingAnswerer(), ambiguity_check=config)
+
+    assert run.ambiguity_check == config
+    assert _turn_ambiguities(run) == [None, None, None, None]
+
+
+def test_012_ambiguity_check_not_given_is_recorded_as_none(tmp_path: Path) -> None:
+    run = _run(tmp_path, TWO_CONVERSATIONS, RecordingAnswerer(_answer_with_ambiguity))
+
+    assert run.ambiguity_check is None
+    assert _turn_ambiguities(run) == EXPECTED_TURN_AMBIGUITIES

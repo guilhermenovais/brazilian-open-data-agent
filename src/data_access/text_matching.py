@@ -16,6 +16,10 @@ Plain Python (standard library + pydantic), no `pydantic_ai` or `qa_agent` impor
 - **Ranking** (R4): `overlap` counts query words that start a word of the stored value
   or its acronym (first letter of each non-stopword word). Candidates with overlap ≥ 1
   are ordered by overlap desc, row count desc, value asc (code point).
+- **Hyphens** (012 FR-017, `join_hyphens`): a value also matches in a second form, with
+  every hyphen between two word characters removed on both sides, so "Infra-Estrutura"
+  matches "infraestrutura". The rule only adds matches; with it off, the rules above
+  apply exactly.
 
 Missing values (None, NaN, empty or whitespace-only) are the caller's concern: they are
 never passed here, never match and are never candidates.
@@ -32,6 +36,7 @@ from importlib.resources.abc import Traversable
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _NON_WORD = re.compile(r"[\W_]+")
+_JOINING_HYPHEN = re.compile(r"(?<=\w)-(?=\w)")
 _STOPWORD_LIST_NAME = re.compile(r"[A-Za-z0-9_]+")
 
 
@@ -52,6 +57,10 @@ class TextMatchingConfig(BaseModel):
         default="pt_v1",
         description="Must name a file `data_access/stopwords/<name>.txt`. Validated on construction.",
     )
+    join_hyphens: bool = Field(
+        default=True,
+        description="Also match with hyphens between word characters removed (012 FR-017).",
+    )
 
     @field_validator("stopwords")
     @classmethod
@@ -59,6 +68,12 @@ class TextMatchingConfig(BaseModel):
         if not _STOPWORD_LIST_NAME.fullmatch(name) or not _stopword_file(name).is_file():
             raise ValueError(f"unknown stopword list {name!r}: no data_access/stopwords/{name}.txt")
         return name
+
+
+def dehyphen(text: str) -> str:
+    """`text` with every `-` that has a word character on both sides removed, on the raw
+    text, before `normalize`: "Infra-Estrutura" → "InfraEstrutura"; "a - b" is unchanged."""
+    return _JOINING_HYPHEN.sub("", text)
 
 
 def normalize(text: str) -> str:
@@ -90,10 +105,11 @@ class MatchRules:
     """The matching rules a `PandasQueryEngine` and the ranking apply (data-model.md)."""
 
     stopwords: frozenset[str]
+    join_hyphens: bool = False
 
     @classmethod
     def from_config(cls, config: TextMatchingConfig) -> "MatchRules":
-        return cls(stopwords=load_stopwords(config.stopwords))
+        return cls(stopwords=load_stopwords(config.stopwords), join_hyphens=config.join_hyphens)
 
     def words(self, text: str) -> list[str]:
         return normalize(text).split()
@@ -109,14 +125,23 @@ class MatchRules:
         return "".join(w[0] for w in self.words(text) if w not in self.stopwords)
 
     def equals(self, stored: str, value: str) -> bool:
-        return normalize(stored) == normalize(value)
+        return any(normalize(s) == normalize(v) for s, v in self._forms(stored, value))
 
     def contains(self, stored: str, value: str) -> bool:
-        stored_words = self.words(stored)
-        return all(_starts_any(q, stored_words) for q in self.query_words(value))
+        return any(self._contains(s, v) for s, v in self._forms(stored, value))
 
     def overlap(self, stored: str, value: str) -> int:
-        return self._overlap(stored, self.query_words(value))
+        return max(self._overlap(s, self.query_words(v)) for s, v in self._forms(stored, value))
+
+    def _forms(self, stored: str, value: str) -> list[tuple[str, str]]:
+        """The standard form, then (with `join_hyphens`) the dehyphenated one."""
+        if not self.join_hyphens:
+            return [(stored, value)]
+        return [(stored, value), (dehyphen(stored), dehyphen(value))]
+
+    def _contains(self, stored: str, value: str) -> bool:
+        stored_words = self.words(stored)
+        return all(_starts_any(q, stored_words) for q in self.query_words(value))
 
     def _overlap(self, stored: str, query_words: list[str]) -> int:
         tokens = self.words(stored)
@@ -134,11 +159,10 @@ def rank_candidates(
 
     `value_counts` maps each distinct **non-missing** stored value to its row count.
     """
-    query_words = rules.query_words(value)
     scored = [
         (stored, overlap, count)
         for stored, count in value_counts.items()
-        if (overlap := rules._overlap(stored, query_words)) >= 1
+        if (overlap := rules.overlap(stored, value)) >= 1
     ]
     scored.sort(key=lambda c: (-c[1], -c[2], c[0]))
     return scored[:limit]

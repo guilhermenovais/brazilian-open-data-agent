@@ -13,7 +13,7 @@ arrives with each call, never stored here (008 research.md R1).
 """
 
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from dataset_selector.briefing import FileBriefingSource
 from dataset_selector.locator import LocalDatasetLocator
@@ -21,6 +21,7 @@ from dataset_selector.selector import StaticDatasetSelector
 from dataset_selector.usage_log import JsonlSelectionLogger
 
 from data_access.text_matching import TextMatchingConfig
+from qa_agent.ambiguity import AmbiguityCheckConfig, FileCheckVocabularySource
 from qa_agent.capabilities import answer_question, answer_turn
 from qa_agent.conversation import ConversationContext
 from qa_agent.models import QuestionAnsweringResult
@@ -59,6 +60,7 @@ class QaAgentQuestionAnswerer:
         *,
         api_key: str | None = None,
         prompt_version: str | None = None,
+        ambiguity_check: AmbiguityCheckConfig | None = None,
         briefings_root: str | Path = DEFAULT_BRIEFINGS_ROOT,
         datasets_root: str | Path = DEFAULT_DATASETS_ROOT,
         selection_log_path: str | Path = DEFAULT_SELECTION_LOG_PATH,
@@ -67,37 +69,34 @@ class QaAgentQuestionAnswerer:
         text_matching: TextMatchingConfig = TextMatchingConfig(),
     ) -> None:
         """`prompt_version=None` lets `AgentSettings` resolve it (QA_AGENT_PROMPT_VERSION,
-        then the default). An explicit unknown version raises `UnknownPromptVersionError`
-        before anything else is built. It applies to `answer` only: `answer_turn` always
-        uses `CONVERSATION_PROMPT_VERSION`."""
-        if prompt_version is None:
-            self._settings = AgentSettings(
-                model_name=model_name,
-                base_url=base_url,
-                api_key=api_key,
-                history_char_limit=history_char_limit,
-                text_matching=text_matching,
-            )
-        else:
+        then QA_AGENT_CONVERSATION_PROMPT_VERSION, then the default v4). It applies to both
+        `answer` and `answer_turn`: a standalone question is the first turn of a new chat
+        (012 FR-011). An explicit unknown version raises `UnknownPromptVersionError` before
+        anything else is built. `ambiguity_check=None` uses the default config (on)."""
+        versions: dict[str, Any] = {}
+        if prompt_version is not None:
             check_version(prompt_version)
-            self._settings = AgentSettings(
-                model_name=model_name,
-                base_url=base_url,
-                api_key=api_key,
-                prompt_version=prompt_version,
-                history_char_limit=history_char_limit,
-                text_matching=text_matching,
-            )
+            versions["prompt_version"] = prompt_version
+        self._settings = AgentSettings(
+            model_name=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            history_char_limit=history_char_limit,
+            text_matching=text_matching,
+            ambiguity_check=ambiguity_check or AmbiguityCheckConfig(),
+            **versions,
+        )
         self._selector = StaticDatasetSelector(
             briefing_source=FileBriefingSource(briefings_root),
             locator=LocalDatasetLocator(datasets_root),
         )
+        self._vocabulary_source = FileCheckVocabularySource(briefings_root)
         self._selection_logger = JsonlSelectionLogger(selection_log_path)
         self._run_logger = JsonlRunLogger(run_log_path)
 
     @property
     def prompt_version(self) -> str:
-        """The prompt version this answerer actually uses."""
+        """The prompt version this answerer actually uses, on both paths."""
         return self._settings.prompt_version
 
     def answer(self, question: str) -> QuestionAnsweringResult:
@@ -107,12 +106,18 @@ class QaAgentQuestionAnswerer:
             selection_logger=self._selection_logger,
             run_logger=self._run_logger,
             settings=self._settings,
+            vocabulary_source=self._vocabulary_source,
         )
 
     @property
     def history_char_limit(self) -> int:
         """The history limit `answer_turn` applies, so callers can record it."""
         return self._settings.history_char_limit
+
+    @property
+    def ambiguity_check(self) -> AmbiguityCheckConfig:
+        """The ambiguity check config this answerer uses, so callers can record it (012)."""
+        return self._settings.ambiguity_check
 
     @property
     def text_matching(self) -> TextMatchingConfig:
@@ -127,4 +132,5 @@ class QaAgentQuestionAnswerer:
             selection_logger=self._selection_logger,
             run_logger=self._run_logger,
             settings=self._settings,
+            vocabulary_source=self._vocabulary_source,
         )

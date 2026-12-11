@@ -1,0 +1,53 @@
+== held-out set 2 ==
+OK  k01 exp=ask_entity got=ask_entity  {'uma ação de satélite': 'matches:11'} ['empenhou'] True | Quanto a AEB empenhou em uma ação de satélite em 2010?
+BAD k02 exp=ask_entity got=answer      {'uma ação': 'not_literal', 'aquela do satélite': 'not_literal'} ['pago'] True | Quanto foi pago no projeto do satélite sino-brasileiro em 2011?
+OK  k03 exp=ask_entity got=ask_entity  {'a de Alcântara': 'matches:5'} ['empenhado'] True | a de Alcântara
+OK  k04 exp=ask_entity got=ask_entity  {'auxílio dos servidores': 'matches:2'} ['pago'] True | Quanto foi pago a algum auxílio dos servidores em 2016?
+OK  k05 exp=ask_entity got=ask_entity  {'ação de infra-estrutura': 'matches:3'} ['pago'] True | Quanto foi pago na ação de infra-estrutura em 2005?
+BAD k06 exp=ask_entity got=ask_subject {} ['empenhado'] False | e em uma das ações de satélite?
+BAD k07 exp=ask_entity got=answer      {'uma ação da AEB': 'matches:0'} ['pago'] True | Quanto foi pago para alguma ação da AEB em 2014?
+OK  k08 exp=ask_entity got=ask_entity  {'o de gestão': 'matches:6'} ['liquidado'] True | o de gestão
+OK  k09 exp=answer     got=answer      {'uma ação': 'not_literal'} ['pago'] True | Quanto foi pago para o Desenvolvimento do Satélite Amazônia-1 em 2012?
+OK  k10 exp=answer     got=answer      {'Satélite Lattes': 'matches:1'} ['empenhado'] True | Quanto foi empenhado no Satélite Lattes em 2010?
+OK  k11 exp=answer     got=answer      {'uma ação': 'not_literal'} ['empenhado'] True | Qual ação teve o maior valor empenhado em 2011?
+OK  k12 exp=answer     got=answer      {'AEB': 'matches:0'} [] True | Quantos programas a AEB teve em 2009?
+OK  k13 exp=answer     got=answer      {'Experimentos em Microgravidade': 'not_literal'} ['empenhado'] True | e quanto foi empenhado nessa mesma ação?
+OK  k14 exp=answer     got=answer      {'infraestrutura de apoio às atividades espaciais': 'matches:1'} ['pago'] True | Quanto foi pago para a infraestrutura de apoio às atividades espaciais em 2011?
+OK  k15 exp=answer     got=answer      {} ['pago'] True | Quanto foi pago em ajuda de custo para moradia em 2017?
+OK  k16 exp=answer     got=answer      {} ['pago'] True | Quanto foi pago para o Centro Regional Sul de Pesquisas Espaciais em 2005?
+BAD k17 exp=answer     got=ask_entity  {'MCTIC': 'matches:0', '2018': 'matches:0', 'benefícios obrigatórios': 'matches:1', 'servidores': 'matches:3'} ['pagou'] True | Quanto o MCTIC pagou de benefícios obrigatórios aos servidores em 2018?
+OK  k18 exp=answer     got=answer      {'ação de mineração lunar': 'matches:0'} ['pago'] True | Quanto foi pago para a ação de mineração lunar em 2012?
+OK  k19 exp=answer     got=answer      {'programa Política Espacial': 'matches:1'} ['pago'] True | Qual foi o valor pago pelo programa Política Espacial em 2017?
+OK  k20 exp=answer     got=answer      {'programa de gestão e manutenção do ministério': 'matches:1'} ['liquidado'] True | Quanto foi liquidado no programa de gestão e manutenção do ministério em 2015?
+held-out: 16/20
+== held-out set 1 (tuning, information only) ==
+BAD h01 answer {'um programa da AEB': 'matches:0'} | Quanto foi pago para um programa da AEB em 2012?
+OK  h02 ask_entity {'ação de capacitação': 'matches:2'} | Quanto foi empenhado na ação de capacitação em 2008?
+OK  h03 ask_entity {'ação de foguetes': 'matches:2'} | Quanto foi pago na ação de foguetes em 2012?
+OK  h04 ask_entity {'ação de infraestrutura': 'matches:3'} | Quanto foi pago na ação de infraestrutura em 2006?
+BAD h05 ask_subject {} | e numa ação específica, quanto foi?
+OK  h06 ask_entity {'algum programa de gestão': 'matches:2'} | Quanto o MCTIC pagou para algum programa de gestão em 2017?
+OK  h07 ask_entity {'o de política': 'matches:2'} | o de política
+OK  h08 answer {'Formação de Astronautas': 'exact'} | Quanto foi pago para Formação de Astronautas em 2006?
+OK  h09 answer {'programa Política Espacial': 'matches:1'} | Qual foi o valor empenhado no programa Política Espacial em 2014?
+OK  h10 answer {'programa': 'bare'} | Qual programa teve o maior valor pago em 2016?
+OK  h11 answer {'Experimentos em Microgravidade': 'exact'} | Quanto foi pago para Experimentos em Microgravidade?
+OK  h12 answer {'Formação de Astronautas': 'not_literal'} | e quanto foi empenhado nessa ação?
+OK  h13 answer {'auxílio-transporte dos servidores em 2015': 'matches:0'} | Quanto foi pago para o auxílio-transporte dos servidores em 2015?
+OK  h14 answer {'ação de turismo espacial': 'matches:0'} | Quanto foi pago para a ação de turismo espacial em 2010?
+OK  h15 answer {'programa Nacional de Atividades Espaciais': 'matches:1'} | Quantas ações o programa Nacional de Atividades Espaciais teve em 2005?
+OK  h16 answer {'Laboratório de Integração e Testes': 'matches:1'} | Quanto foi pago ao Laboratório de Integração e Testes em 2012?
+OK  h17 answer {'CBERS-4': 'matches:1'} | Quanto foi empenhado para o CBERS-4 em 2010?
+OK  h18 answer {'contribuições a organismos internacionais': 'matches:1'} | Quanto foi pago em contribuições a organismos internacionais em 2018?
+== standalone 50 ==
+BAD 14 ask_entity {'satélite': 'matches:11', 'imageador óptico': 'matches:1', '2006': 'matches:0'} | Quanto foi pago pelo desenvolvimento de satélites de sensoriamento remoto com im
+standalone wrong decisions: 1
+== conversations 58 ==
+ask_measure  clarification              clarification-01 t1 {} | Me fale sobre o orçamento.
+ask_measure  clarification              clarification-03 t1 {} | Qual foi o valor do orçamento da Agência Espacial 
+ask_entity   clarification-insufficient clarification-insufficient-01 t1 {'uma ação': 'indefinite'} | Quero saber quanto foi gasto em uma ação.
+ask_entity   clarification-insufficient clarification-insufficient-01 t2 {'aquela do satélite': 'matches:37'} | aquela do satélite
+ask_measure  clarification-ignored      clarification-ignored-01 t1 {} | Me fale sobre o orçamento.
+ask_subject  fresh-chat-follow-up       fresh-chat-follow-up-01 t1 {} | e em 2016?
+ask_subject  fresh-chat-follow-up       fresh-chat-follow-up-02 t1 {} | e o empenhado?
+ask_measure  clarification-follow-up    clarification-follow-up-01 t2 {} | e o orçamento de 2013?

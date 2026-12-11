@@ -19,9 +19,16 @@ def _run(monkeypatch, argv: list[str]) -> tuple[int, list[str]]:
     captured: dict[str, object] = {}
 
     def fake_answerer(
-        model_name, base_url=None, *, api_key=None, prompt_version=None, history_char_limit=None
+        model_name,
+        base_url=None,
+        *,
+        api_key=None,
+        prompt_version=None,
+        history_char_limit=None,
+        ambiguity_check=None,
     ):
         captured["model_name"] = model_name
+        captured["ambiguity_check"] = ambiguity_check
         captured["base_url"] = base_url
         captured["api_key"] = api_key
         captured["prompt_version"] = prompt_version
@@ -133,9 +140,7 @@ def test_port_in_use_prints_a_clear_error_and_exits_1(monkeypatch, capsys) -> No
     monkeypatch.delenv("QA_WEB_HOST", raising=False)
     monkeypatch.delenv("QA_WEB_PORT", raising=False)
 
-    def fake_answerer(
-        model_name, base_url=None, *, api_key=None, prompt_version=None, history_char_limit=None
-    ):
+    def fake_answerer(model_name, base_url=None, **kwargs):
         return object()
 
     def fake_create_app(answerer, host):
@@ -226,6 +231,61 @@ def test_008_us4_web_ui_prompt_version_falls_back_to_env(monkeypatch) -> None:
     assert captured["prompt_version"] == "v1"
 
 
+def _chat_prompt_version(monkeypatch, argv: list[str]) -> str:
+    """Starts `main()` with the real answerer (server stubbed out), sends one chat message
+    through it with `answer_turn` stubbed, and returns the prompt version that turn used."""
+    import qa_agent.answerer as answerer_module
+    from qa_agent.conversation import ConversationContext
+
+    built: dict[str, object] = {}
+    used: dict[str, str] = {}
+
+    def fake_create_app(answerer, host):
+        built["answerer"] = answerer
+        return object()
+
+    def fake_answer_turn(message, *, settings, **kwargs):
+        used["prompt_version"] = settings.prompt_version
+        return object()
+
+    monkeypatch.setattr(cli_module, "create_app", fake_create_app)
+    monkeypatch.setattr(cli_module.uvicorn, "run", lambda app, host, port: None)
+    monkeypatch.setattr(cli_module, "_port_in_use", lambda host, port: False)
+    monkeypatch.setattr(answerer_module, "answer_turn", fake_answer_turn)
+    monkeypatch.setattr("sys.argv", ["web_ui", *argv])
+    main()
+
+    answerer = built["answerer"]
+    answerer.answer_turn("oi", ConversationContext(conversation_id="c", turn_index=1))  # type: ignore[attr-defined]
+    assert answerer.prompt_version == used["prompt_version"]  # type: ignore[attr-defined]
+    assert not hasattr(answerer, "conversation_prompt_version")
+    return used["prompt_version"]
+
+
+def test_012_web_ui_prompt_version_flag_governs_the_chat(monkeypatch) -> None:
+    monkeypatch.setenv("QA_AGENT_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("QA_AGENT_PROMPT_VERSION", "v2")
+    monkeypatch.setenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", "v3")
+
+    assert _chat_prompt_version(monkeypatch, ["--prompt-version", "v1"]) == "v1"
+
+
+def test_012_web_ui_chat_falls_back_to_prompt_version_env(monkeypatch) -> None:
+    monkeypatch.setenv("QA_AGENT_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("QA_AGENT_PROMPT_VERSION", "v2")
+    monkeypatch.delenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", raising=False)
+
+    assert _chat_prompt_version(monkeypatch, []) == "v2"
+
+
+def test_012_web_ui_chat_defaults_to_v4(monkeypatch) -> None:
+    monkeypatch.setenv("QA_AGENT_MODEL", "gpt-4o-mini")
+    monkeypatch.delenv("QA_AGENT_PROMPT_VERSION", raising=False)
+    monkeypatch.delenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", raising=False)
+
+    assert _chat_prompt_version(monkeypatch, []) == "v4"
+
+
 def test_008_us4_3_web_ui_unknown_version_fails_fast(monkeypatch, capsys) -> None:
     monkeypatch.setenv("QA_AGENT_MODEL", "gpt-4o-mini")
     monkeypatch.delenv("QA_AGENT_PROMPT_VERSION", raising=False)
@@ -241,7 +301,7 @@ def test_008_us4_3_web_ui_unknown_version_fails_fast(monkeypatch, capsys) -> Non
         main()
 
     assert exc_info.value.code == 1
-    assert "Error: unknown prompt version 'v9' (available: v1, v2, v3)." in capsys.readouterr().err
+    assert "Error: unknown prompt version 'v9' (available: v1, v2, v3, v4)." in capsys.readouterr().err
 
 
 # --- 008: --history-char-limit -------------------------------------------------------
@@ -293,3 +353,99 @@ def test_invalid_history_char_limit_exits_1(monkeypatch, capsys, argv, env) -> N
     assert exit_code == 1
     assert "model_name" not in captured
     assert "Error: --history-char-limit must be an integer >= 0." in capsys.readouterr().err
+
+
+# --- 012 US4: --no-ambiguity-check and QA_AGENT_AMBIGUITY_CHECK -----------------------------
+
+from qa_agent.ambiguity import AmbiguityCheckConfig  # noqa: E402
+
+_OFF = AmbiguityCheckConfig(enabled=False)
+_ON = AmbiguityCheckConfig()
+
+
+def _set_ambiguity_env(monkeypatch, env: str | None) -> None:
+    monkeypatch.setenv("QA_AGENT_MODEL", "m")
+    for var in ("QA_AGENT_AMBIGUITY_CHECK", "QA_WEB_HOST", "QA_WEB_PORT"):
+        monkeypatch.delenv(var, raising=False)
+    if env is not None:
+        monkeypatch.setenv("QA_AGENT_AMBIGUITY_CHECK", env)
+
+
+def test_012_us4_web_ui_no_ambiguity_check_flag(monkeypatch, capsys) -> None:
+    _set_ambiguity_env(monkeypatch, None)
+
+    exit_code, captured = _run(monkeypatch, ["--no-ambiguity-check"])
+
+    assert exit_code == 0
+    assert captured["ambiguity_check"] == _OFF
+    assert "Ambiguity check: off" in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize(
+    "env,expected,label",
+    [
+        ("0", _OFF, "off"),
+        ("false", _OFF, "off"),
+        ("off", _OFF, "off"),
+        ("OFF", _OFF, "off"),
+        ("1", _ON, "on"),
+        ("true", _ON, "on"),
+        ("on", _ON, "on"),
+        ("TRUE", _ON, "on"),
+        ("", _ON, "on"),
+        (None, _ON, "on"),
+    ],
+    ids=["0", "false", "off", "OFF", "1", "true", "on", "TRUE", "empty", "unset"],
+)
+def test_012_us4_web_ui_ambiguity_check_env_fallback(
+    monkeypatch, capsys, env: str | None, expected: AmbiguityCheckConfig, label: str
+) -> None:
+    _set_ambiguity_env(monkeypatch, env)
+
+    exit_code, captured = _run(monkeypatch, [])
+
+    assert exit_code == 0
+    assert captured["ambiguity_check"] == expected
+    assert f"Ambiguity check: {label}" in capsys.readouterr().out.splitlines()
+
+
+def test_012_us4_web_ui_flag_wins_over_env(monkeypatch, capsys) -> None:
+    _set_ambiguity_env(monkeypatch, "on")
+
+    exit_code, captured = _run(monkeypatch, ["--no-ambiguity-check"])
+
+    assert exit_code == 0
+    assert captured["ambiguity_check"] == _OFF
+    assert "Ambiguity check: off" in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("env", ["yes", "2", "disabled"])
+def test_012_us4_web_ui_unrecognized_ambiguity_check_env_exits_1(monkeypatch, capsys, env: str) -> None:
+    _set_ambiguity_env(monkeypatch, env)
+
+    exit_code, captured = _run(monkeypatch, [])
+
+    assert exit_code == 1
+    assert "model_name" not in captured  # the answerer was never built
+    assert "host" not in captured and "run_port" not in captured
+    assert (
+        "Error: QA_AGENT_AMBIGUITY_CHECK must be one of 0, 1, false, true, off, on."
+        in capsys.readouterr().err
+    )
+
+
+def test_012_us4_web_ui_real_answerer_receives_the_config(monkeypatch) -> None:
+    _set_ambiguity_env(monkeypatch, None)
+    built: dict[str, object] = {}
+
+    def fake_create_app(answerer, host):
+        built["answerer"] = answerer
+        return object()
+
+    monkeypatch.setattr(cli_module, "create_app", fake_create_app)
+    monkeypatch.setattr(cli_module.uvicorn, "run", lambda app, host, port: None)
+    monkeypatch.setattr(cli_module, "_port_in_use", lambda host, port: False)
+    monkeypatch.setattr("sys.argv", ["web_ui", "--no-ambiguity-check"])
+    main()
+
+    assert built["answerer"].ambiguity_check == _OFF  # type: ignore[attr-defined]

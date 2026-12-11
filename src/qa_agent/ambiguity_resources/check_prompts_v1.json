@@ -1,0 +1,21 @@
+{
+  "measure": {
+    "tool_name": "classificar",
+    "tool_description": "Classificação da pergunta",
+    "system": "Você classifica perguntas sobre uma base de dados. Não responda à pergunta. Use a descrição abaixo para decidir qual medida de valor a pergunta pede.\n\n{measure_section}",
+    "fields": {
+      "termos_de_medida": "As palavras da MENSAGEM ATUAL (não das anteriores) que aparecem na tabela de redações acima, copiadas como estão, incluindo a expressão mais longa que corresponder (por exemplo, {longest_wording_example}). Lista vazia se não houver nenhuma.",
+      "assunto_na_mensagem": "true se a mensagem atual diz sozinha {subject_parts} ela fala.",
+      "contexto_suficiente": "true se a mensagem atual é completa por si só ou se as mensagens anteriores da conversa fornecem o assunto que falta; false se não há conversa anterior que forneça o que falta.",
+      "medida": "indicada: termos_de_medida contém uma redação que indica uma medida; ambigua: termos_de_medida contém só redação ambígua, mesmo que uma medida tenha sido definida antes na conversa; herdada: termos_de_medida está vazia e a medida vem de uma pergunta anterior da conversa; nao_se_aplica: a pergunta não pede um valor."
+    }
+  },
+  "reference": {
+    "tool_name": "extrair",
+    "tool_description": "Referências da mensagem",
+    "system": "Você analisa perguntas sobre uma base de dados de {domain_summary}. Não responda à pergunta. Copie da mensagem atual os trechos que se referem {reference_scope}.",
+    "fields": {
+      "mencoes": "Os trechos da MENSAGEM ATUAL (não das anteriores) que se referem {reference_scope}, copiados como estão, inclusive referências vagas como {reference_examples}. Não inclua {reference_exclusions}. Lista vazia se não houver nenhum."
+    }
+  }
+}

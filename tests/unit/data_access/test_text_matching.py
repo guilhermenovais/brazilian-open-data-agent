@@ -10,6 +10,7 @@ import pytest
 from data_access.text_matching import (
     MatchRules,
     TextMatchingConfig,
+    dehyphen,
     load_stopwords,
     normalize,
     rank_candidates,
@@ -233,3 +234,114 @@ def test_config_rejects_negative_threshold() -> None:
 
 def test_config_threshold_zero_is_valid() -> None:
     assert TextMatchingConfig(value_list_threshold=0).value_list_threshold == 0
+
+
+# --- 012 FR-017: hyphen-insensitive matching (specs/012-measure-ambiguity-check/contracts/
+# hyphen-matching.md) ------------------------------------------------------------------
+
+STD_RULES = MatchRules(stopwords=load_stopwords("pt_v1"), join_hyphens=False)
+HYPHEN_RULES = MatchRules(stopwords=load_stopwords("pt_v1"), join_hyphens=True)
+
+INFRA_ACAO = "Manutenção e Atualização da Infra-estrutura Espacial"
+
+
+@pytest.mark.parametrize(
+    ("function", "stored", "value", "expected_009", "expected_012"),
+    [
+        ("contains", INFRA_ACAO, "infraestrutura", False, True),
+        ("contains", INFRA_ACAO, "infra estrutura", True, True),
+        ("equals", "Infra-Estrutura", "infraestrutura", False, True),
+        ("contains", "Auxílio-Transporte aos Servidores", "auxílio-transporte", True, True),
+        ("contains", "Satélite Amazônia-1", "amazonia 1", True, True),
+    ],
+)
+def test_fr017_hyphen_cases_table(
+    function: str, stored: str, value: str, expected_009: bool, expected_012: bool
+) -> None:
+    assert getattr(STD_RULES, function)(stored, value) is expected_009
+    assert getattr(HYPHEN_RULES, function)(stored, value) is expected_012
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Infra-Estrutura", "InfraEstrutura"),
+        ("Amazônia-1", "Amazônia1"),
+        ("a - b", "a - b"),
+    ],
+)
+def test_fr017_dehyphen_removes_only_hyphens_between_word_characters(
+    text: str, expected: str
+) -> None:
+    assert dehyphen(text) == expected
+
+
+def test_fr017_overlap_takes_the_max_of_both_forms() -> None:
+    stored = "Infra-Estrutura Espacial"
+    assert STD_RULES.overlap(stored, "infraestrutura espacial") == 1
+    assert HYPHEN_RULES.overlap(stored, "infraestrutura espacial") == 2
+    # The standard form can win too: "infra estrutura" only matches the hyphenated words.
+    assert STD_RULES.overlap(stored, "infra estrutura") == 2
+    assert HYPHEN_RULES.overlap(stored, "infra estrutura") == 2
+
+
+def test_fr017_rank_finds_hyphenated_value_only_with_join_hyphens() -> None:
+    value_counts = {"Infra-Estrutura": 4, "Outro": 9}
+    assert rank_candidates(value_counts, "infraestrutura", STD_RULES, limit=5) == []
+    assert rank_candidates(value_counts, "infraestrutura", HYPHEN_RULES, limit=5) == [
+        ("Infra-Estrutura", 1, 4)
+    ]
+
+
+_PROPERTY_PAIRS = [
+    (INFRA_ACAO, "infraestrutura"),
+    (INFRA_ACAO, "infra estrutura"),
+    (INFRA_ACAO, "infra-estrutura espacial"),
+    ("Infra-Estrutura", "infraestrutura"),
+    ("Infra-Estrutura", "Infra-Estrutura"),
+    ("Infraestrutura", "infra-estrutura"),
+    ("Auxílio-Transporte aos Servidores", "auxílio-transporte"),
+    ("Auxílio-Transporte aos Servidores", "auxilio transporte servidores"),
+    ("Satélite Amazônia-1", "amazonia 1"),
+    ("Satélite Amazônia-1", "amazônia-1"),
+    ("Satélite Amazônia-1", "amazonia1"),
+    ("Projeto CBERS-4", "projeto cbers 4"),
+    ("Projeto CBERS-4", "cbers4"),
+    ("Projeto CBERS-14", "cbers 4"),
+    ("Projeto CBERS-4A", "cbers-4"),
+    ("Desenvolvimento do Satélite Sino-Brasileiro - Projeto CBERS-3", "sino brasileiro"),
+    ("Desenvolvimento do Satélite Sino-Brasileiro - Projeto CBERS-3", "sinobrasileiro"),
+    ("Agência Espacial Brasileira", "AEB"),
+    ("a - b", "a b"),
+    ("a - b", "ab"),
+    ("x-y-z", "xyz"),
+    ("x-y-z", "x y z"),
+    ("...", "-"),
+    ("-", ""),
+    ("Programa X", "zzz"),
+    (MCTIC, "ciencia tecnologia"),
+]
+
+
+@pytest.mark.parametrize(("stored", "value"), _PROPERTY_PAIRS)
+def test_fr017_standard_match_implies_join_hyphens_match(stored: str, value: str) -> None:
+    if STD_RULES.equals(stored, value):
+        assert HYPHEN_RULES.equals(stored, value)
+    if STD_RULES.contains(stored, value):
+        assert HYPHEN_RULES.contains(stored, value)
+    assert HYPHEN_RULES.overlap(stored, value) >= STD_RULES.overlap(stored, value)
+
+
+def test_fr017_hand_built_rules_default_to_009_behavior() -> None:
+    rules = MatchRules(stopwords=load_stopwords("pt_v1"))
+    assert rules.join_hyphens is False
+    assert not rules.equals("Infra-Estrutura", "infraestrutura")
+
+
+def test_fr017_config_default_joins_hyphens() -> None:
+    assert TextMatchingConfig().join_hyphens is True
+    assert MatchRules.from_config(TextMatchingConfig()).join_hyphens is True
+
+
+def test_fr017_from_config_copies_join_hyphens_false() -> None:
+    assert MatchRules.from_config(TextMatchingConfig(join_hyphens=False)).join_hyphens is False

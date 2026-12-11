@@ -194,3 +194,44 @@ def test_008_expected_text_ignored_for_none_and_clarification() -> None:
             matcher.grade("206805295", answer, expected_outcome=outcome, agent_outcome=outcome)
             == "matched"
         )
+
+
+# --- 011: grade_outcome shared by both runners (contracts/conversation-grading.md) -------
+
+_GRADE_OUTCOME_CASES = [
+    ("needs_clarification", "full", "O valor foi R$ 206.805.295.", "not_matched"),
+    (
+        "needs_clarification",
+        "needs_clarification",
+        "Você quer o valor autorizado, empenhado, liquidado ou pago em 2005?",
+        "matched",
+    ),
+    (
+        "needs_clarification",
+        "needs_clarification",
+        "Você quer o valor pago? Antes vimos R$ 206.805.295 autorizados.",
+        "not_matched",
+    ),
+    (
+        "needs_clarification",
+        "needs_clarification",
+        "Você quer o valor pago ou empenhado do satélite Amazônia-1 em 2005?",
+        "matched",
+    ),
+    ("none", "none", "Não há dados para 2025, nem 12,5% de execução.", "not_matched"),
+    ("none", "none", "A base cobre de 2000 a 2019.", "matched"),
+    ("none", None, "A base cobre de 2000 a 2019.", "not_matched"),
+    ("full", "full", "O valor pago foi de R$ 8.351,00.", "matched"),
+    ("partial", "partial", "Só há dados de 2005: R$ 8.351,00.", "matched"),
+    ("full", "partial", "O valor pago foi de R$ 8.351,00.", "not_matched"),
+]
+
+
+@pytest.mark.parametrize("expected_outcome,agent_outcome,answer,status", _GRADE_OUTCOME_CASES)
+def test_011_grade_outcome(
+    expected_outcome: str, agent_outcome: str | None, answer: str, status: str
+) -> None:
+    # Imported here so a missing `grade_outcome` fails only these cases, not the module.
+    from testset_runner.matcher import grade_outcome
+
+    assert grade_outcome(expected_outcome, agent_outcome, answer) == status

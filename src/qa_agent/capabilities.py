@@ -16,15 +16,7 @@ from collections.abc import Sequence
 from typing import MutableSequence
 
 from pydantic import BaseModel
-from pydantic_ai.messages import (
-    ModelMessage,
-    ModelRequest,
-    ModelResponse,
-    TextPart,
-    ToolCallPart,
-    ToolReturnPart,
-    UserPromptPart,
-)
+from pydantic_ai.messages import ModelMessage, ToolCallPart, ToolReturnPart
 from pydantic_ai.models import Model
 
 from dataset_selector.capabilities import select_dataset
@@ -37,12 +29,16 @@ from dataset_selector.models import DatasetSelectionResult
 from dataset_selector.selector import DatasetSelector
 from dataset_selector.usage_log import SelectionLogger
 
-from qa_agent.agent_factory import build_agent
+from qa_agent.agent_factory import build_agent, history_messages
+from qa_agent.ambiguity import CheckVocabularySource, build_reply, load_words
+from qa_agent.ambiguity_check import run_check
 from qa_agent.conversation import ConversationContext, ConversationTurn, fit_history
 from qa_agent.deps import AgentDeps
 from qa_agent.failures import describe_failure, never_transient
 from qa_agent.models import (
+    ASK_DECISIONS,
     AgentAnswer,
+    AmbiguityCheckResult,
     AgentRunLogEntry,
     ConversationLogContext,
     FailureDetail,
@@ -60,12 +56,6 @@ _NO_DATASET_ANSWER = "Não foi possível determinar a base de dados para respond
 _PROCESSING_FAILED_ANSWER = "Não foi possível processar a pergunta no momento."
 _UNKNOWN_DATASET_KEY = "<none>"
 
-# The system prompt version every conversational turn uses (008 research.md R4). The single
-# source of truth: `answer_turn` passes it to `render` and records it in the run log, and the
-# conversation runner records the same value in each `ConversationRun`.
-CONVERSATION_PROMPT_VERSION = "v3"
-
-
 def answer_question(
     question: str,
     *,
@@ -73,21 +63,23 @@ def answer_question(
     selection_logger: SelectionLogger,
     run_logger: RunLogger,
     settings: AgentSettings,
+    vocabulary_source: CheckVocabularySource,
 ) -> QuestionAnsweringResult:
-    try:
-        selection = select_dataset(question, selector, selection_logger)
-    except (NoBriefingsAvailableError, DatasetNotFoundError, BriefingNotFoundError) as exc:
-        return _finalize(
-            question=question,
-            dataset_key=_UNKNOWN_DATASET_KEY,
-            answer=_NO_DATASET_ANSWER,
-            outcome="none",
-            run_logger=run_logger,
-            errored=True,
-            failure=describe_failure(exc, secrets=[settings.api_key], classify=never_transient),
-        )
+    """Answers a standalone question as the first turn of a new chat (012 FR-011).
 
-    return _answer_with_selection(question, selection, run_logger=run_logger, settings=settings)
+    It shares selection, the ambiguity check, the agent and finalization with
+    `answer_turn`, so for the same question it makes the same model requests, returns the
+    same result and logs the same line, except the `conversation` block (SC-010)."""
+    return _answer(
+        question,
+        history=(),
+        log_context=None,
+        selector=selector,
+        selection_logger=selection_logger,
+        run_logger=run_logger,
+        settings=settings,
+        vocabulary_source=vocabulary_source,
+    )
 
 
 def answer_turn(
@@ -98,19 +90,20 @@ def answer_turn(
     selection_logger: SelectionLogger,
     run_logger: RunLogger,
     settings: AgentSettings,
+    vocabulary_source: CheckVocabularySource,
 ) -> QuestionAnsweringResult:
     """Answers one message of a conversation, using the earlier visible turns to interpret it.
 
-    A separate entry point beside `answer_question`, not a flag on it, so the standalone
-    path's model input stays byte-identical (008 FR-014, SC-007); both share
-    `_answer_with_selection`, so the grounding and failure rules cannot drift (FR-012).
+    `answer_question` is this with no history and no conversation block: both delegate to
+    `_answer`, so the check, grounding and failure rules cannot drift (012 FR-011).
 
-    Dataset selection runs on the current `message` alone, every turn, exactly as in
-    `answer_question`. The history is trimmed here, not by callers, with
-    `fit_history(context.history, settings.history_char_limit)`, so the web UI and the
-    conversation runner can never disagree on what the model sees (FR-011). Each turn
-    gets a fresh step budget (FR-009) and the `v3` prompt, and its single run log entry
-    carries a `conversation` block (FR-013). Same catch policy as `answer_question`.
+    Dataset selection runs on the current `message` alone, every turn. The history is
+    trimmed here, not by callers, with `fit_history(context.history,
+    settings.history_char_limit)`, so the web UI and the conversation runner can never
+    disagree on what the model sees (008 FR-011); the ambiguity check gets the same kept
+    turns as the agent. Each turn gets a fresh step budget (FR-009) and the
+    `settings.prompt_version` prompt, which its run log entry also records in its
+    `conversation` block (FR-013).
     """
     kept = fit_history(context.history, settings.history_char_limit)
     log_context = ConversationLogContext(
@@ -119,9 +112,38 @@ def answer_turn(
         history_turns_used=len(kept),
         history_turns_dropped=len(context.history) - len(kept),
         history_char_limit=settings.history_char_limit,
-        prompt_version=CONVERSATION_PROMPT_VERSION,
+        prompt_version=settings.prompt_version,
+    )
+    return _answer(
+        message,
+        history=kept,
+        log_context=log_context,
+        selector=selector,
+        selection_logger=selection_logger,
+        run_logger=run_logger,
+        settings=settings,
+        vocabulary_source=vocabulary_source,
     )
 
+
+def _answer(
+    message: str,
+    *,
+    history: Sequence[ConversationTurn],
+    log_context: ConversationLogContext | None,
+    selector: DatasetSelector,
+    selection_logger: SelectionLogger,
+    run_logger: RunLogger,
+    settings: AgentSettings,
+    vocabulary_source: CheckVocabularySource,
+) -> QuestionAnsweringResult:
+    """Select the dataset, run the ambiguity check, then either reply with the check's
+    clarifying question or run the agent (012 contracts/ambiguity-check.md).
+
+    A clarifying reply is templated: no agent run, no data query, outcome
+    `needs_clarification`. The `answer` and `check_failed` decisions both run the agent
+    exactly as it runs with the check off (FR-008, FR-009)."""
+    prompt_version = settings.prompt_version
     try:
         selection = select_dataset(message, selector, selection_logger)
     except (NoBriefingsAvailableError, DatasetNotFoundError, BriefingNotFoundError) as exc:
@@ -134,16 +156,55 @@ def answer_turn(
             errored=True,
             failure=describe_failure(exc, secrets=[settings.api_key], classify=never_transient),
             log_context=log_context,
+            prompt_version=prompt_version,
         )
+
+    check: AmbiguityCheckResult | None = None
+    if settings.ambiguity_check.enabled:
+        check = run_check(
+            message,
+            history=history,
+            selection=selection,
+            vocabulary_source=vocabulary_source,
+            settings=settings,
+        )
+        if check.decision in ASK_DECISIONS:
+            return _finalize(
+                question=message,
+                dataset_key=selection.dataset_key,
+                answer=_check_reply(check, selection.dataset_key, vocabulary_source, settings),
+                outcome="needs_clarification",
+                run_logger=run_logger,
+                briefing_fingerprint=fingerprint(selection.briefing),
+                log_context=log_context,
+                ambiguity=check,
+                prompt_version=prompt_version,
+            )
 
     return _answer_with_selection(
         message,
         selection,
         run_logger=run_logger,
         settings=settings,
-        history=kept,
-        prompt_version=CONVERSATION_PROMPT_VERSION,
+        history=history,
+        prompt_version=prompt_version,
         log_context=log_context,
+        ambiguity=check,
+    )
+
+
+def _check_reply(
+    check: AmbiguityCheckResult,
+    dataset_key: str,
+    vocabulary_source: CheckVocabularySource,
+    settings: AgentSettings,
+) -> str:
+    # The check just loaded both successfully; an ask decision implies they exist.
+    return build_reply(
+        check.decision,
+        check.references,
+        vocabulary_source.get(dataset_key),
+        load_words(settings.ambiguity_check.words),
     )
 
 
@@ -158,6 +219,7 @@ def _answer_with_selection(
     history: Sequence[ConversationTurn] = (),
     prompt_version: str | None = None,
     log_context: ConversationLogContext | None = None,
+    ambiguity: AmbiguityCheckResult | None = None,
 ) -> QuestionAnsweringResult:
     """Runs the agent for an already-resolved dataset selection and logs the result.
 
@@ -165,8 +227,9 @@ def _answer_with_selection(
     failure-translation and outcome-clamp rules cannot drift between the two paths (008
     FR-012). `history` (already trimmed by the caller) is sent as prior text-only
     messages, `prompt_version` overrides `settings.prompt_version` and `log_context` is
-    recorded on the run log entry. Their defaults reproduce the standalone call exactly: no
-    message history, the configured prompt version and `conversation=None`.
+    recorded on the run log entry, and `ambiguity` (the check's result, if it ran) on both the
+    result and the log entry. Their defaults reproduce the standalone call exactly: no
+    message history, the configured prompt version, `conversation=None` and no check.
 
     Split out of `answer_question` so contract tests can inject a scripted
     `pydantic_ai` test-double model (`model_override`) without a live model call —
@@ -186,9 +249,10 @@ def _answer_with_selection(
     if capture_deps is not None:
         capture_deps.append(deps)
     agent = build_agent(settings)
-    system_prompt = render(selection.briefing, prompt_version or settings.prompt_version)
+    prompt_version = prompt_version or settings.prompt_version
+    system_prompt = render(selection.briefing, prompt_version)
     briefing_fingerprint = fingerprint(selection.briefing)
-    message_history = _history_messages(history)
+    message_history = history_messages(history)
 
     try:
         run_result = agent.run_sync(
@@ -209,6 +273,8 @@ def _answer_with_selection(
             failure=describe_failure(exc, secrets=[settings.api_key], classify=classify),
             briefing_fingerprint=briefing_fingerprint,
             log_context=log_context,
+            ambiguity=ambiguity,
+            prompt_version=prompt_version,
         )
 
     agent_answer: AgentAnswer = run_result.output
@@ -226,19 +292,9 @@ def _answer_with_selection(
         steps=steps,
         briefing_fingerprint=briefing_fingerprint,
         log_context=log_context,
+        ambiguity=ambiguity,
+        prompt_version=prompt_version,
     )
-
-
-def _history_messages(history: Sequence[ConversationTurn]) -> list[ModelMessage]:
-    """Earlier turns as prior model messages: the user's text, then the reply's text if
-    there was one. No other part type is ever built, so no tool call or result from an
-    earlier turn reaches the model (008 FR-001)."""
-    messages: list[ModelMessage] = []
-    for turn in history:
-        messages.append(ModelRequest(parts=[UserPromptPart(turn.question)]))
-        if turn.answer is not None:
-            messages.append(ModelResponse(parts=[TextPart(turn.answer)]))
-    return messages
 
 
 def _extract_steps(messages: list[ModelMessage]) -> list[RetrievalStep]:
@@ -305,6 +361,8 @@ def _finalize(
     failure: FailureDetail | None = None,
     briefing_fingerprint: str | None = None,
     log_context: ConversationLogContext | None = None,
+    ambiguity: AmbiguityCheckResult | None = None,
+    prompt_version: str | None = None,
 ) -> QuestionAnsweringResult:
     run_logger.log(
         AgentRunLogEntry(
@@ -314,6 +372,8 @@ def _finalize(
             timestamp=datetime.now(timezone.utc),
             failure=failure,
             conversation=log_context,
+            ambiguity=ambiguity,
+            prompt_version=prompt_version,
         )
     )
     return QuestionAnsweringResult(
@@ -324,4 +384,5 @@ def _finalize(
         errored=errored,
         failure=failure,
         briefing_fingerprint=briefing_fingerprint,
+        ambiguity=ambiguity,
     )

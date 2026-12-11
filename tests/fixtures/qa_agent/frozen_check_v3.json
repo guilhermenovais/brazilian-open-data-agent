@@ -1,0 +1,107 @@
+{
+  "SYS1": "Você classifica perguntas sobre uma base de dados. Não responda à pergunta. Use a descrição abaixo para decidir qual medida de valor a pergunta pede.\n\n\nCada registro tem quatro medidas de valor (`dotacao_atual`, `empenhado`, `liquidado`,\n`pago`). A redação da pergunta indica qual delas é pedida:\n\n| Redação na pergunta                                        | Medida          |\n|------------------------------------------------------------|-----------------|\n| \"gasto\", \"gastou\", \"pago\", \"pagamento\", \"desembolso\"       | `pago`          |\n| \"orçamento previsto\", \"dotação\", \"autorizado\"              | `dotacao_atual` |\n| \"empenhado\", \"empenho\"                                     | `empenhado`     |\n| \"liquidado\", \"liquidação\"                                  | `liquidado`     |\n\n**Redação ambígua:** \"orçamento\", \"valor do orçamento\" ou \"recursos\", sem qualificação,\nquando a pergunta pede um valor, não indicam nenhuma das quatro medidas. As quatro medidas\npodem diferir bastante para o mesmo recorte: para a AEB em 2005, o valor autorizado soma\ncerca de R$ 206,8 milhões e o valor pago cerca de R$ 132,0 milhões.\n\n**Perguntas de contagem:** \"quantas ações tiveram execução em ANO\" ou \"quantas ações\ntiveram gastos em ANO\" contam os registros daquele ano, quaisquer que sejam os valores das\nmedidas (registros com `pago = 0` incluídos). Isso não é uma escolha de medida.\n",
+  "SYS2": "Você analisa perguntas sobre uma base de dados de execução orçamentária organizada em ações e programas. Não responda à pergunta. Copie da mensagem atual os trechos que se referem a uma ação ou a um programa.",
+  "measure_tool_name": "classificar",
+  "measure_tool_description": "Classificação da pergunta",
+  "measure_schema": {
+    "properties": {
+      "termos_de_medida": {
+        "description": "As palavras da MENSAGEM ATUAL (não das anteriores) que aparecem na tabela de redações acima, copiadas como estão, incluindo a expressão mais longa que corresponder (por exemplo, \"orçamento previsto\" e não só \"orçamento\"). Lista vazia se não houver nenhuma.",
+        "items": {
+          "type": "string"
+        },
+        "title": "Termos De Medida",
+        "type": "array"
+      },
+      "assunto_na_mensagem": {
+        "description": "true se a mensagem atual diz sozinha de qual órgão, ação ou programa e de qual período ela fala.",
+        "title": "Assunto Na Mensagem",
+        "type": "boolean"
+      },
+      "contexto_suficiente": {
+        "description": "true se a mensagem atual é completa por si só ou se as mensagens anteriores da conversa fornecem o assunto que falta; false se não há conversa anterior que forneça o que falta.",
+        "title": "Contexto Suficiente",
+        "type": "boolean"
+      },
+      "medida": {
+        "description": "indicada: termos_de_medida contém uma redação que indica uma medida; ambigua: termos_de_medida contém só redação ambígua, mesmo que uma medida tenha sido definida antes na conversa; herdada: termos_de_medida está vazia e a medida vem de uma pergunta anterior da conversa; nao_se_aplica: a pergunta não pede um valor.",
+        "enum": [
+          "indicada",
+          "herdada",
+          "ambigua",
+          "nao_se_aplica"
+        ],
+        "title": "Medida",
+        "type": "string"
+      }
+    },
+    "required": [
+      "termos_de_medida",
+      "assunto_na_mensagem",
+      "contexto_suficiente",
+      "medida"
+    ],
+    "title": "MeasureReading",
+    "type": "object"
+  },
+  "reference_tool_name": "extrair",
+  "reference_tool_description": "Referências da mensagem",
+  "reference_schema": {
+    "properties": {
+      "mencoes": {
+        "description": "Os trechos da MENSAGEM ATUAL (não das anteriores) que se referem a uma ação ou a um programa, copiados como estão, inclusive referências vagas como \"uma ação\" ou \"aquela do satélite\". Não inclua órgãos (AEB, MCTIC), anos nem medidas. Lista vazia se não houver nenhum.",
+        "items": {
+          "type": "string"
+        },
+        "title": "Mencoes",
+        "type": "array"
+      }
+    },
+    "required": [
+      "mencoes"
+    ],
+    "title": "ReferenceReading",
+    "type": "object"
+  },
+  "AMBIG": [
+    "orcamento",
+    "recursos",
+    "valor do orcamento"
+  ],
+  "NOUNS": [
+    "acao",
+    "acoes",
+    "atividade",
+    "iniciativa",
+    "programa",
+    "programas",
+    "projeto"
+  ],
+  "DEMONST": [
+    "aquela",
+    "aquele",
+    "daquela",
+    "daquele",
+    "dessa",
+    "desse",
+    "essa",
+    "esse",
+    "esta",
+    "este",
+    "naquela",
+    "naquele",
+    "nessa",
+    "nesse"
+  ],
+  "INDEF": [
+    "algum",
+    "alguma",
+    "um",
+    "uma"
+  ],
+  "FIELDS": [
+    "nome_acao",
+    "nome_programa"
+  ],
+  "_generated_by": "import json\nimport sys\nsys.path.insert(0, \"specs/012-measure-ambiguity-check/evidence\")\nimport frozen_rule_v2 as m\nsnippet = open(__file__).read()\nout = {\n    \"SYS1\": m.SYS1,\n    \"SYS2\": m.SYS2,\n    \"measure_tool_name\": m.TOOL1[\"function\"][\"name\"],\n    \"measure_tool_description\": m.TOOL1[\"function\"][\"description\"],\n    \"measure_schema\": m.TOOL1[\"function\"][\"parameters\"],\n    \"reference_tool_name\": m.TOOL2[\"function\"][\"name\"],\n    \"reference_tool_description\": m.TOOL2[\"function\"][\"description\"],\n    \"reference_schema\": m.TOOL2[\"function\"][\"parameters\"],\n    \"AMBIG\": sorted(m.AMBIG),\n    \"NOUNS\": sorted(m.NOUNS),\n    \"DEMONST\": sorted(m.DEMONST),\n    \"INDEF\": sorted(m.INDEF),\n    \"FIELDS\": list(m.FIELDS),\n    \"_generated_by\": snippet,\n}\nwith open(\"tests/fixtures/qa_agent/frozen_check_v3.json\", \"w\", encoding=\"utf-8\") as f:\n    f.write(json.dumps(out, ensure_ascii=False, indent=2) + \"\\n\")\n"
+}

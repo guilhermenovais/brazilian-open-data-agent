@@ -53,6 +53,8 @@ def compare_runs(
         briefing_fingerprints_a=run_a.briefing_fingerprints,
         briefing_fingerprints_b=run_b.briefing_fingerprints,
         briefing_fingerprints_differ=run_a.briefing_fingerprints != run_b.briefing_fingerprints,
+        ambiguity_check_a=run_a.ambiguity_check,
+        ambiguity_check_b=run_b.ambiguity_check,
     )
 
 

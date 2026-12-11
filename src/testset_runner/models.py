@@ -1,12 +1,13 @@
 """Pydantic I/O models crossing the testset_runner capability boundary (data-model.md)."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from data_access.text_matching import TextMatchingConfig
-from qa_agent.models import FailureDetail, Outcome, RetrievalStep
+from qa_agent.ambiguity import AmbiguityCheckConfig
+from qa_agent.models import AmbiguityCheckResult, FailureDetail, Outcome, RetrievalStep
 
 MatchStatus = Literal["matched", "not_matched", "needs_review", "errored"]
 Transition = Literal[
@@ -88,6 +89,9 @@ class QuestionResult(BaseModel):
     question succeeded, and `attempts` when it ended errored."""
     failure: FailureDetail | None = None
     """The final failure when `match_status == "errored"`; `None` for every other question."""
+    ambiguity: AmbiguityCheckResult | None = None
+    """The ambiguity check's result for the final attempt. `None` when the check was off,
+    dataset selection failed, or the run predates 012."""
 
 
 class RunSummary(BaseModel):
@@ -125,6 +129,21 @@ class TestRun(BaseModel):
     text_matching: TextMatchingConfig | None = None
     """The text-matching config the data tools used. `None` means a pre-009 run (not
     recorded). Information only: `compare` never treats a difference as incompatible."""
+    ambiguity_check: AmbiguityCheckConfig | None = None
+    """The ambiguity check config. `None` means a pre-012 run, and the check was off."""
+
+    @field_validator("text_matching", mode="before")
+    @classmethod
+    def _join_hyphens_default(cls, value: Any) -> Any:
+        return stored_text_matching(value)
+
+
+def stored_text_matching(value: Any) -> Any:
+    """A stored `text_matching` dict without `join_hyphens` predates 012, which added the
+    rule: it ran with hyphens unjoined, so it loads as `false` (012 FR-017)."""
+    if isinstance(value, dict) and "join_hyphens" not in value:
+        return {**value, "join_hyphens": False}
+    return value
 
 
 class ComparisonEntry(BaseModel):
@@ -154,3 +173,6 @@ class RunComparison(BaseModel):
     briefing_fingerprints_differ: bool = False
     """`briefing_fingerprints_a != briefing_fingerprints_b` (so two `None`s don't differ).
     Never affects transitions."""
+    ambiguity_check_a: AmbiguityCheckConfig | None = None
+    """Run A's ambiguity check config, or `None` if not recorded. Information only."""
+    ambiguity_check_b: AmbiguityCheckConfig | None = None

@@ -9,10 +9,12 @@ adding `system_v4.md` needs no code change.
 briefing it used, so a run can always be tied to the exact briefing text, even though the
 briefing file is edited in place (008 research §3, §5).
 
-`v2` (the default) is the standalone `answer_question` path's prompt, with the
-needs_clarification rule. `v3` is the conversational `answer_turn` path's prompt: v1's rules
-plus the rules on how earlier turns may and may not be used (008-chat-conversation-history
-research.md R4, where it was named `v2`).
+One version serves both paths, because a standalone question is the first turn of a new
+chat (012 FR-011, FR-013). `v4` (`DEFAULT_PROMPT_VERSION`) is the default: v3's rules on how
+earlier turns may and may not be used, with v2's clarification, no-substitute and outcome
+rules (011 research R1). `v2` is the earlier standalone prompt with the
+needs_clarification rule; `v3` is the earlier conversational prompt (008
+research.md R4, where it was named `v2`). Every version stays selectable.
 """
 
 import hashlib
@@ -21,7 +23,7 @@ from pathlib import Path
 
 from qa_agent.exceptions import UnknownPromptVersionError
 
-DEFAULT_PROMPT_VERSION: str = "v2"
+DEFAULT_PROMPT_VERSION: str = "v4"
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
 _VERSION_FILE = re.compile(r"system_(v(\d+))\.md")

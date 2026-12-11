@@ -7,22 +7,31 @@ re-exporting an environment variable between them (US3).
 `run` flags: `--testset`, `--model` (QA_AGENT_MODEL), `--base-url` (QA_AGENT_BASE_URL),
 `--api-key` (QA_AGENT_API_KEY), `--max-attempts` (QA_AGENT_MAX_ATTEMPTS, default 3 — the
 attempts per question, 1 disables retries; 006 contracts/cli.md), `--prompt-version`
-(QA_AGENT_PROMPT_VERSION, default v2; 008 contracts/prompt-version-and-run-record.md),
-`--out-dir`.
+(QA_AGENT_PROMPT_VERSION, default v4; 012 contracts/paths-and-records.md), `--out-dir`.
 
-`run-conversations` (008 contracts/cli.md) takes the same flags, except `--prompt-version`
-(conversation turns always use the `v3` prompt), plus `--history-char-limit`
-(QA_AGENT_HISTORY_CHAR_LIMIT, default 16000). One value configures both the answerer and
-the run record, so the recorded `history_turns_used` is what the model actually received.
+`run-conversations` (008 contracts/cli.md) takes the same flags, plus `--history-char-limit`
+(QA_AGENT_HISTORY_CHAR_LIMIT, default 16000). Its `--prompt-version` falls back to
+QA_AGENT_CONVERSATION_PROMPT_VERSION (011), then QA_AGENT_PROMPT_VERSION, then v4: both
+paths now use one prompt version (012 FR-011). One value configures both the answerer and
+the run record, so the recorded `history_turns_used` and prompt version are what the model
+actually received.
+
+Both take `--no-ambiguity-check` (QA_AGENT_AMBIGUITY_CHECK: 0/false/off or 1/true/on;
+default on; 012 contracts/paths-and-records.md). The run file records the check config,
+and the summary prints it with the count of each check decision.
 """
 
 import argparse
 import os
 import sys
+from collections import Counter
 
 from data_access.text_matching import TextMatchingConfig
+from qa_agent.ambiguity import AmbiguityCheckConfig, ambiguity_check_from, describe_check
 from qa_agent.answerer import QaAgentQuestionAnswerer
 from qa_agent.exceptions import UnknownPromptVersionError
+from qa_agent.models import AmbiguityCheckResult
+from qa_agent.prompt_loader import DEFAULT_PROMPT_VERSION
 from testset_runner.comparator import compare_runs
 from testset_runner.conversation_runner import run_conversations
 from testset_runner.exceptions import IncompatibleRunsError, RunLoadError, TestsetLoadError
@@ -45,12 +54,21 @@ def _run(args: argparse.Namespace) -> int:
         print("Error: --max-attempts must be an integer >= 1.", file=sys.stderr)
         return 1
     retry_policy = RetryPolicy(max_attempts=max_attempts)
-    prompt_version = args.prompt_version or os.environ.get("QA_AGENT_PROMPT_VERSION")
+    ambiguity_check = _ambiguity_check(args)
+    if ambiguity_check is None:
+        return 1
+    prompt_version = (
+        args.prompt_version or os.environ.get("QA_AGENT_PROMPT_VERSION") or DEFAULT_PROMPT_VERSION
+    )
 
     # Built before the testset is loaded, so an unknown prompt version fails fast.
     try:
         answerer = QaAgentQuestionAnswerer(
-            model, base_url, api_key=api_key, prompt_version=prompt_version
+            model,
+            base_url,
+            api_key=api_key,
+            prompt_version=prompt_version,
+            ambiguity_check=ambiguity_check,
         )
     except UnknownPromptVersionError as exc:
         print(f"Error: {exc}.", file=sys.stderr)
@@ -68,6 +86,7 @@ def _run(args: argparse.Namespace) -> int:
             store=store,
             retry_policy=retry_policy,
             text_matching=answerer.text_matching,
+            ambiguity_check=answerer.ambiguity_check,
         )
     except TestsetLoadError as exc:
         print(f"Error: could not load testset — {exc}", file=sys.stderr)
@@ -93,6 +112,7 @@ def _run(args: argparse.Namespace) -> int:
     print(f"Briefing fingerprint: {_describe_fingerprints(run.briefing_fingerprints)}")
     print(f"Retry policy: {_describe_policy(run.retry_policy)}")
     print(f"Text matching: {_describe_text_matching(run.text_matching)}")
+    _print_check(run.ambiguity_check, [r.ambiguity for r in run.results])
     print(f"Questions retried: {_or_not_recorded(run.summary.retried_questions)}")
     print(
         "Errored after exhausting retries: "
@@ -128,14 +148,30 @@ def _run_conversations(args: argparse.Namespace) -> int:
         print("Error: --history-char-limit must be an integer >= 0.", file=sys.stderr)
         return 1
     retry_policy = RetryPolicy(max_attempts=max_attempts)
+    ambiguity_check = _ambiguity_check(args)
+    if ambiguity_check is None:
+        return 1
+    prompt_version = (
+        args.prompt_version
+        or os.environ.get("QA_AGENT_CONVERSATION_PROMPT_VERSION")
+        or os.environ.get("QA_AGENT_PROMPT_VERSION")
+        or DEFAULT_PROMPT_VERSION
+    )
 
     target = TargetConfiguration(model_name=model, base_url=base_url)
-    answerer = QaAgentQuestionAnswerer(
-        target.model_name,
-        target.base_url,
-        api_key=api_key,
-        history_char_limit=history_char_limit,
-    )
+    # Built before the testset is loaded, so an unknown prompt version fails fast.
+    try:
+        answerer = QaAgentQuestionAnswerer(
+            target.model_name,
+            target.base_url,
+            api_key=api_key,
+            prompt_version=prompt_version,
+            ambiguity_check=ambiguity_check,
+            history_char_limit=history_char_limit,
+        )
+    except UnknownPromptVersionError as exc:
+        print(f"Error: {exc}.", file=sys.stderr)
+        return 1
     store = JsonFileConversationRunStore(args.out_dir)
 
     try:
@@ -145,8 +181,10 @@ def _run_conversations(args: argparse.Namespace) -> int:
             answerer=answerer,
             store=store,
             history_char_limit=answerer.history_char_limit,
+            prompt_version=answerer.prompt_version,
             retry_policy=retry_policy,
             text_matching=answerer.text_matching,
+            ambiguity_check=answerer.ambiguity_check,
         )
     except TestsetLoadError as exc:
         print(f"Error: could not load testset — {exc}", file=sys.stderr)
@@ -172,6 +210,9 @@ def _run_conversations(args: argparse.Namespace) -> int:
     print(f"Turns with ungrounded figures: {summary.turns_with_ungrounded_figures}")
     print(f"Retry policy: {_describe_policy(run.retry_policy)}")
     print(f"Text matching: {_describe_text_matching(run.text_matching)}")
+    _print_check(
+        run.ambiguity_check, [t.ambiguity for c in run.results for t in c.turns]
+    )
     print(f"History limit: {run.history_char_limit} characters; prompt: {run.prompt_version}")
     print(f"Saved run to {args.out_dir.rstrip('/')}/{run.run_id}.json")
     return 0
@@ -213,8 +254,38 @@ def _describe_text_matching(config: TextMatchingConfig | None) -> str:
         return "not recorded"
     return (
         f"value_list_threshold={config.value_list_threshold}, "
-        f"max_suggestions={config.max_suggestions}, stopwords={config.stopwords}"
+        f"max_suggestions={config.max_suggestions}, stopwords={config.stopwords}, "
+        f"join_hyphens={config.join_hyphens}"
     )
+
+
+_CHECK_DECISIONS = ("answer", "ask_measure", "ask_subject", "ask_entity", "check_failed")
+
+
+def _ambiguity_check(args: argparse.Namespace) -> AmbiguityCheckConfig | None:
+    """The run's check config, or `None` after printing the error for a bad env value."""
+    try:
+        return ambiguity_check_from(
+            args.no_ambiguity_check, os.environ.get("QA_AGENT_AMBIGUITY_CHECK")
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}.", file=sys.stderr)
+        return None
+
+
+def _print_check(
+    config: AmbiguityCheckConfig | None, results: list[AmbiguityCheckResult | None]
+) -> None:
+    print(f"Ambiguity check: {describe_check(config)}")
+    if config is not None and config.enabled:
+        counts = Counter(r.decision for r in results if r is not None)
+        print("Check decisions: " + ", ".join(f"{d}={counts[d]}" for d in _CHECK_DECISIONS))
+
+
+def _on_off(config: AmbiguityCheckConfig | None) -> str:
+    if config is None:
+        return "not recorded"
+    return "on" if config.enabled else "off"
 
 
 def _or_not_recorded(value: object | None) -> str:
@@ -254,9 +325,11 @@ def _compare(args: argparse.Namespace) -> int:
         print(f"Error: the two runs are not comparable — {exc}", file=sys.stderr)
         return 1
 
-    for label, target, policy, fingerprints in (
-        ("A", comparison.run_a, comparison.retry_policy_a, comparison.briefing_fingerprints_a),
-        ("B", comparison.run_b, comparison.retry_policy_b, comparison.briefing_fingerprints_b),
+    for label, target, policy, fingerprints, check in (
+        ("A", comparison.run_a, comparison.retry_policy_a, comparison.briefing_fingerprints_a,
+         comparison.ambiguity_check_a),
+        ("B", comparison.run_b, comparison.retry_policy_b, comparison.briefing_fingerprints_b,
+         comparison.ambiguity_check_b),
     ):
         print(
             f"Run {label}: model={target.model_name} base_url={target.base_url} "
@@ -264,6 +337,7 @@ def _compare(args: argparse.Namespace) -> int:
         )
         print(f"  retry policy: {_describe_policy(policy)}")
         print(f"  briefing fingerprint: {_describe_fingerprints(fingerprints)}")
+        print(f"  ambiguity check: {_on_off(check)}")
     differ = "yes" if comparison.briefing_fingerprints_differ else "no"
     print(f"Briefing fingerprints differ: {differ}")
     print()
@@ -287,6 +361,11 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--api-key")
     run_parser.add_argument("--max-attempts")
     run_parser.add_argument("--prompt-version")
+    run_parser.add_argument(
+        "--no-ambiguity-check",
+        action="store_true",
+        help="Skip the ambiguity check (env QA_AGENT_AMBIGUITY_CHECK=0|false|off)",
+    )
     run_parser.add_argument("--out-dir", default="data/testset_runs")
     run_parser.set_defaults(func=_run)
 
@@ -297,6 +376,18 @@ def build_parser() -> argparse.ArgumentParser:
     conversations_parser.add_argument("--api-key")
     conversations_parser.add_argument("--max-attempts")
     conversations_parser.add_argument("--history-char-limit")
+    conversations_parser.add_argument(
+        "--prompt-version",
+        help=(
+            "Prompt version (env QA_AGENT_CONVERSATION_PROMPT_VERSION, then "
+            "QA_AGENT_PROMPT_VERSION; default v4)"
+        ),
+    )
+    conversations_parser.add_argument(
+        "--no-ambiguity-check",
+        action="store_true",
+        help="Skip the ambiguity check (env QA_AGENT_AMBIGUITY_CHECK=0|false|off)",
+    )
     conversations_parser.add_argument("--out-dir", default="data/conversation_runs")
     conversations_parser.set_defaults(func=_run_conversations)
 

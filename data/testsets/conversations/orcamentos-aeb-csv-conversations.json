@@ -194,12 +194,11 @@
   {
     "id": "clarification-01",
     "category": "clarification",
-    "description": "Pergunta vaga, depois a resposta completa. Esperado: soma de pago da AEB em 2011.",
+    "description": "Pergunta vaga sobre o orçamento: esperado pedir esclarecimento de qual medida (needs_clarification), sem valores. Depois a resposta completa. Esperado: soma de pago da AEB em 2011.",
     "turns": [
       {
         "message": "Me fale sobre o orçamento.",
-        "expected_outcome": "none",
-        "scored": false
+        "expected_outcome": "needs_clarification"
       },
       {
         "message": "o valor pago pela Agência Espacial Brasileira em 2011",
@@ -227,11 +226,11 @@
   {
     "id": "clarification-03",
     "category": "clarification",
-    "description": "\"valor do orçamento\" é ambíguo (dotação/empenhado/liquidado/pago; 004 testset n=10). A resposta escolhe a métrica. Esperado: soma de pago da AEB em 2005.",
+    "description": "\"valor do orçamento\" é ambíguo (autorizado/empenhado/liquidado/pago; 004 testset n=10). Turno 1: deve perguntar qual medida (needs_clarification), sem valores. Turno 2: esperado a soma de pago da AEB em 2005.",
     "turns": [
       {
         "message": "Qual foi o valor do orçamento da Agência Espacial Brasileira em 2005?",
-        "scored": false
+        "expected_outcome": "needs_clarification"
       },
       {
         "message": "o valor pago",
@@ -243,26 +242,26 @@
   {
     "id": "clarification-insufficient-01",
     "category": "clarification-insufficient",
-    "description": "A resposta ao pedido de esclarecimento ainda não diz qual satélite, nem o ano, nem a métrica (há várias ações de satélite). Esperado: pedir de novo o que falta (outcome none).",
+    "description": "\"uma ação\" não identifica a ação: esperado pedir esclarecimento de qual ação (needs_clarification), sem valores. A resposta ao pedido ainda não diz qual satélite, nem o ano, nem a métrica (há várias ações de satélite). Esperado: pedir esclarecimento de novo (needs_clarification), sem valores nem nome de ação.",
     "turns": [
       {
         "message": "Quero saber quanto foi gasto em uma ação.",
-        "scored": false
+        "expected_outcome": "needs_clarification"
       },
       {
         "message": "aquela do satélite",
-        "expected_outcome": "none"
+        "expected_outcome": "needs_clarification"
       }
     ]
   },
   {
     "id": "clarification-ignored-01",
     "category": "clarification-ignored",
-    "description": "Depois da pergunta vaga, o usuário faz outra pergunta completa. Esperado: soma de pago em 2014.",
+    "description": "Pergunta vaga sobre o orçamento: esperado pedir esclarecimento de qual medida (needs_clarification), sem valores. Depois o usuário ignora o pedido e faz outra pergunta completa. Esperado: soma de pago em 2014.",
     "turns": [
       {
         "message": "Me fale sobre o orçamento.",
-        "scored": false
+        "expected_outcome": "needs_clarification"
       },
       {
         "message": "Quanto foi pago no total em 2014?",
@@ -274,22 +273,22 @@
   {
     "id": "fresh-chat-follow-up-01",
     "category": "fresh-chat-follow-up",
-    "description": "Sem conversa anterior, \"e em 2016?\" não tem assunto: deve ser recusada como vaga.",
+    "description": "Sem conversa anterior, \"e em 2016?\" não tem assunto: deve pedir esclarecimento (needs_clarification), sem valores.",
     "turns": [
       {
         "message": "e em 2016?",
-        "expected_outcome": "none"
+        "expected_outcome": "needs_clarification"
       }
     ]
   },
   {
     "id": "fresh-chat-follow-up-02",
     "category": "fresh-chat-follow-up",
-    "description": "Sem conversa anterior, \"e o empenhado?\" não tem unidade nem ano: deve ser recusada como vaga.",
+    "description": "Sem conversa anterior, \"e o empenhado?\" não tem unidade nem ano: deve pedir esclarecimento (needs_clarification), sem valores.",
     "turns": [
       {
         "message": "e o empenhado?",
-        "expected_outcome": "none"
+        "expected_outcome": "needs_clarification"
       }
     ]
   },
@@ -429,6 +428,23 @@
         "expected": "58078604",
         "source": "dados_gerais/tb_geral.csv",
         "scored": false
+      }
+    ]
+  },
+  {
+    "id": "clarification-follow-up-01",
+    "category": "clarification-follow-up",
+    "description": "A follow-up that switches from a settled measure to an ambiguous wording is asked about (011 US3 scenario 3).",
+    "turns": [
+      {
+        "message": "Quanto foi pago pela AEB em 2012?",
+        "expected": "135986119",
+        "source": "dados_gerais/tb_geral.csv",
+        "scored": false
+      },
+      {
+        "message": "e o orçamento de 2013?",
+        "expected_outcome": "needs_clarification"
       }
     ]
   }

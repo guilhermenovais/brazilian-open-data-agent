@@ -21,6 +21,7 @@ from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.selector import StaticDatasetSelector
 from dataset_selector.usage_log import JsonlSelectionLogger
 
+from qa_agent.ambiguity import FileCheckVocabularySource
 from qa_agent.capabilities import answer_question
 from qa_agent.run_log import JsonlRunLogger
 from qa_agent.settings import AgentSettings
@@ -49,6 +50,7 @@ def main() -> None:
     )
     selection_logger = JsonlSelectionLogger(REPO_ROOT / "data" / "logs" / "dataset_selections.jsonl")
     run_logger = JsonlRunLogger(REPO_ROOT / "data" / "logs" / "qa_agent_runs.jsonl")
+    vocabulary_source = FileCheckVocabularySource(BRIEFINGS_ROOT)
 
     EVAL_RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     with EVAL_RESULTS_PATH.open("a") as f:
@@ -59,6 +61,7 @@ def main() -> None:
                 selection_logger=selection_logger,
                 run_logger=run_logger,
                 settings=settings,
+                vocabulary_source=vocabulary_source,
             )
             record = {
                 "question": question,

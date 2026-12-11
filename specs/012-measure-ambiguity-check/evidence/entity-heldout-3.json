@@ -1,0 +1,26 @@
+{
+  "written": "2026-12-11, after held-out set 2's runs and before any run of the fragment-guard rule (v3); labels are not changed after the run",
+  "label_rule": "Same as entity-heldout.json. m05 and m07 name one identified and one unidentified item: they test what the fragment guard costs. n01-n05 and n10 contain generic words ('satélites', 'servidores') inside a name that identifies one item: they test what it fixes.",
+  "cases": [
+    {"id": "m01", "history": [], "message": "Quanto foi pago para o desenvolvimento de satélites de sensoriamento remoto em 2006?", "expected": "ask_entity", "why": "radar and óptico actions both exist in 2006"},
+    {"id": "m02", "history": [], "message": "Quanto foi empenhado em assistência médica aos servidores em 2010?", "expected": "ask_entity", "why": "2 assistência médica actions in 2010"},
+    {"id": "m03", "history": [["Quero saber o valor pago de uma ação em 2010.", "Qual ação você quer consultar? Informe o nome da ação."]], "message": "a do CBERS", "expected": "ask_entity", "why": "CBERS-3 and CBERS-4 both exist in 2010"},
+    {"id": "m04", "history": [], "message": "Quanto foi pago a uma ação do programa Política Espacial em 2015?", "expected": "ask_entity", "why": "indefinite action inside an identified program"},
+    {"id": "m05", "history": [], "message": "Quanto foi pago para Formação de Astronautas e para o desenvolvimento de satélites em 2006?", "expected": "ask_entity", "why": "astronautas identified; 4 'desenvolvimento de satélites' actions in 2006"},
+    {"id": "m06", "history": [], "message": "Quanto o MCTIC pagou a algum programa em 2018?", "expected": "ask_entity", "why": "indefinite"},
+    {"id": "m07", "history": [], "message": "Quanto foi empenhado na ação de foguetes e no Satélite Lattes em 2012?", "expected": "ask_entity", "why": "Lattes identified; 2 foguete actions in 2012"},
+    {"id": "m08", "history": [["Quanto foi pago pela AEB em 2007?", "Em 2007, a AEB pagou R$ 150.000.000,00."]], "message": "e quanto foi pago para algum projeto de satélite?", "expected": "ask_entity", "why": "indefinite"},
+    {"id": "n01", "history": [], "message": "Quanto foi pago para o desenvolvimento de satélites de coleta de dados e sensoriamento remoto em 2005?", "expected": "answer", "why": "one action"},
+    {"id": "n02", "history": [], "message": "Quanto foi empenhado para assistência pré-escolar aos dependentes dos servidores em 2012?", "expected": "answer", "why": "one action"},
+    {"id": "n03", "history": [], "message": "Quanto foi pago para a manutenção da infra-estrutura de apoio a satélites em 2003?", "expected": "answer", "why": "one action"},
+    {"id": "n04", "history": [], "message": "Qual foi a dotação para pesquisa e aplicações de dados de satélites de observação da terra em 2010?", "expected": "answer", "why": "one action"},
+    {"id": "n05", "history": [], "message": "Quanto foi pago em aposentadorias e pensões dos servidores civis em 2003?", "expected": "answer", "why": "one action"},
+    {"id": "n06", "history": [], "message": "Quanto foi pago para a capacitação de recursos humanos para a área espacial em 2001?", "expected": "answer", "why": "one action"},
+    {"id": "n07", "history": [], "message": "Quanto foi empenhado no controle de satélites em 2010?", "expected": "answer", "why": "one action"},
+    {"id": "n08", "history": [], "message": "Quanto foi pago no plano de absorção e transferência de tecnologia do SGDC em 2016?", "expected": "answer", "why": "one action"},
+    {"id": "n09", "history": [], "message": "Qual programa teve a maior dotação em 2012?", "expected": "answer", "why": "the program is what is asked for"},
+    {"id": "n10", "history": [["Quanto foi pago para o Desenvolvimento do Satélite Lattes em 2010?", "Em 2010, foram pagos R$ 2.000.000,00 para o Desenvolvimento do Satélite Lattes."]], "message": "e quanto foi empenhado para esse satélite em 2011?", "expected": "answer", "why": "demonstrative; conversation named the action"},
+    {"id": "n11", "history": [], "message": "Quanto foi pago para o auxílio-alimentação dos servidores em 2016?", "expected": "answer", "why": "one action in 2016"},
+    {"id": "n12", "history": [], "message": "Quanto foi pago para o Satélite Lattes e para o Satélite Amazônia-1 em 2012?", "expected": "answer", "why": "two identified actions"}
+  ]
+}

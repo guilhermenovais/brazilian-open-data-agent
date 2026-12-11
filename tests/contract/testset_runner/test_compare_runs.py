@@ -5,6 +5,9 @@ per contracts/comparing.md.
 import json
 from pathlib import Path
 
+import pytest
+
+from qa_agent.ambiguity import AmbiguityCheckConfig
 from qa_agent.models import QuestionAnsweringResult
 from testset_runner.comparator import compare_runs
 from testset_runner.models import TargetConfiguration
@@ -91,3 +94,69 @@ def test_comparison_states_each_runs_target_configuration_directly(tmp_path: Pat
     assert comparison.run_a.base_url == "http://localhost:8000/v1"
     assert comparison.run_b.model_name == "model-b"
     assert comparison.run_b.base_url is None
+
+
+# --- 012 US4: the ambiguity check config is reported, never graded ----------------------
+
+
+def _without_ambiguity_check(run_file: Path, out_dir: Path) -> Path:
+    """The same stored run with its `ambiguity_check` removed (as a pre-012 run has it)."""
+    raw = json.loads(run_file.read_text())
+    raw.pop("ambiguity_check", None)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stripped = out_dir / run_file.name
+    stripped.write_text(json.dumps(raw))
+    return stripped
+
+
+@pytest.mark.parametrize(
+    "config_a,config_b",
+    [
+        (AmbiguityCheckConfig(enabled=True), AmbiguityCheckConfig(enabled=False)),
+        (AmbiguityCheckConfig(enabled=False), AmbiguityCheckConfig(enabled=True)),
+        (AmbiguityCheckConfig(enabled=True), None),
+        (None, AmbiguityCheckConfig(enabled=False)),
+        (None, None),
+    ],
+    ids=["on-vs-off", "off-vs-on", "on-vs-none", "none-vs-off", "none-vs-none"],
+)
+def test_012_ambiguity_check_configs_are_reported_and_never_change_transitions(
+    tmp_path: Path,
+    config_a: AmbiguityCheckConfig | None,
+    config_b: AmbiguityCheckConfig | None,
+) -> None:
+    store = JsonFileRunStore(tmp_path / "runs")
+    run_a = run_testset(
+        BUNDLED_TESTSET,
+        TargetConfiguration(model_name="model-a"),
+        answerer=ScriptedAnswerer(BUNDLED_TESTSET, wrong_ns=frozenset({1, 3})),
+        store=store,
+        ambiguity_check=config_a,
+    )
+    run_b = run_testset(
+        BUNDLED_TESTSET,
+        TargetConfiguration(model_name="model-b"),
+        answerer=ScriptedAnswerer(BUNDLED_TESTSET, wrong_ns=frozenset({2, 3})),
+        store=store,
+        ambiguity_check=config_b,
+    )
+    file_a = tmp_path / "runs" / f"{run_a.run_id}.json"
+    file_b = tmp_path / "runs" / f"{run_b.run_id}.json"
+
+    comparison = compare_runs(file_a, file_b, store=store)
+    baseline = compare_runs(
+        _without_ambiguity_check(file_a, tmp_path / "plain"),
+        _without_ambiguity_check(file_b, tmp_path / "plain"),
+        store=store,
+    )
+
+    assert comparison.ambiguity_check_a == config_a
+    assert comparison.ambiguity_check_b == config_b
+    assert baseline.ambiguity_check_a is None
+    assert baseline.ambiguity_check_b is None
+    assert comparison.entries == baseline.entries
+    assert comparison.summary == baseline.summary
+    transitions = {e.n: e.transition for e in comparison.entries}
+    assert transitions[1] == "newly_passing"
+    assert transitions[2] == "newly_failing"
+    assert transitions[3] == "still_failing"

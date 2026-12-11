@@ -25,7 +25,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 data_access = ["stopwords/*.txt"]
-qa_agent = ["prompts/*.md"]
+qa_agent = ["prompts/*.md", "ambiguity_resources/*.json"]
 
 [tool.pyright]
 include = ["src"]

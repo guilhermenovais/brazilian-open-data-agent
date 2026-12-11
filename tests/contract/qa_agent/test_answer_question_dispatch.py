@@ -22,6 +22,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import qa_agent.capabilities as qa_capabilities
+from qa_agent.ambiguity import AmbiguityCheckConfig, FileCheckVocabularySource
 from dataset_selector.briefing import FileBriefingSource
 from dataset_selector.capabilities import select_dataset
 from dataset_selector.locator import LocalDatasetLocator
@@ -62,7 +63,9 @@ def test_answer_question_dispatches_to_answer_with_selection_on_success(
     monkeypatch.setattr(qa_capabilities, "_answer_with_selection", fake_answer_with_selection)
 
     run_logger = JsonlRunLogger(tmp_path / "runs.jsonl")
-    settings = AgentSettings(model_name="test", instrument=False)
+    settings = AgentSettings(
+        model_name="test", instrument=False, ambiguity_check=AmbiguityCheckConfig(enabled=False)
+    )
 
     result = answer_question(
         QUESTION,
@@ -70,6 +73,7 @@ def test_answer_question_dispatches_to_answer_with_selection_on_success(
         selection_logger=JsonlSelectionLogger(tmp_path / "selections.jsonl"),
         run_logger=run_logger,
         settings=settings,
+        vocabulary_source=FileCheckVocabularySource(BRIEFINGS_ROOT),
     )
 
     assert result is sentinel

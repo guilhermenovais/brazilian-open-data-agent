@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from data_access.text_matching import TextMatchingConfig
+from qa_agent.ambiguity import AmbiguityCheckConfig
 from qa_agent.answerer import QuestionAnswerer
 from qa_agent.models import FailureDetail, QuestionAnsweringResult
 from testset_runner.loader import TestsetLoader
@@ -41,6 +42,7 @@ def run_testset(
     store: RunStore,
     retry_policy: RetryPolicy = RetryPolicy(),
     text_matching: TextMatchingConfig | None = None,
+    ambiguity_check: AmbiguityCheckConfig | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> TestRun:
     """Asks every question of the testset, grades the answers, and saves one `TestRun`.
@@ -52,8 +54,9 @@ def run_testset(
     for attempts too. Only the bookkeeping (`attempts`, `failed_attempts`) is carried
     between attempts, and the recorded result is always the last attempt's.
 
-    `text_matching` is recorded on the run as given (the answerer's own config; `None`
-    when the caller does not know it).
+    `text_matching` and `ambiguity_check` are recorded on the run as given (the answerer's
+    own configs; `None` when the caller does not know them). Each question's check result
+    is copied from its last attempt.
 
     `sleep` is a test seam so the wait sequence can be asserted without real waiting. A
     `KeyboardInterrupt` during a wait propagates out before `store.save`, so no partial
@@ -94,6 +97,7 @@ def run_testset(
                 attempts=attempts,
                 failed_attempts=failed_attempts,
                 failure=answer_result.failure if answer_result.errored else None,
+                ambiguity=answer_result.ambiguity,
             )
         )
 
@@ -108,6 +112,7 @@ def run_testset(
         retry_policy=retry_policy,
         briefing_fingerprints=sorted(fingerprints),
         text_matching=text_matching,
+        ambiguity_check=ambiguity_check,
     )
     store.save(run)
     return run

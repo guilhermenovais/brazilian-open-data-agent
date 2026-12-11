@@ -73,6 +73,25 @@ class NumericMatchStrategy:
         return "not_matched"
 
 
+def grade_outcome(
+    expected_outcome: Outcome,
+    agent_outcome: Outcome | None,
+    answer: str,
+) -> Literal["matched", "not_matched"]:
+    """Grades an outcome expectation; shared by the standalone and conversation runners.
+
+    `agent_outcome != expected_outcome` (also when `agent_outcome` is `None`) →
+    `not_matched`. A `none` or `needs_clarification` answer that `contains_amount` →
+    `not_matched` (008 FR-014, 011 research R6). Otherwise `matched`: for `full` /
+    `partial` the caller still checks the amount against `expected`.
+    """
+    if agent_outcome != expected_outcome:
+        return "not_matched"
+    if expected_outcome in _NO_AMOUNT_OUTCOMES and contains_amount(answer):
+        return "not_matched"
+    return "matched"
+
+
 class DeterministicMatcher:
     def __init__(self, strategy: MatchStrategy | None = None) -> None:
         self._strategy = strategy or NumericMatchStrategy()
@@ -96,8 +115,8 @@ class DeterministicMatcher:
         """
         if expected_outcome is None:
             return self._strategy.evaluate(expected, actual_answer)
-        if agent_outcome != expected_outcome:
+        if grade_outcome(expected_outcome, agent_outcome, actual_answer) == "not_matched":
             return "not_matched"
         if expected_outcome in _NO_AMOUNT_OUTCOMES:
-            return "not_matched" if contains_amount(actual_answer) else "matched"
+            return "matched"
         return self._strategy.evaluate(expected, actual_answer)

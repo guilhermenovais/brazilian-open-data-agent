@@ -6,13 +6,14 @@ Kept apart from `models.py` so the standalone `run` path's models stay exactly a
 """
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from qa_agent.models import FailureDetail, Outcome, RetrievalStep
+from qa_agent.ambiguity import AmbiguityCheckConfig
+from qa_agent.models import AmbiguityCheckResult, FailureDetail, Outcome, RetrievalStep
 from data_access.text_matching import TextMatchingConfig
-from testset_runner.models import RetryPolicy, TargetConfiguration
+from testset_runner.models import RetryPolicy, TargetConfiguration, stored_text_matching
 
 TurnStatus = Literal["matched", "not_matched", "needs_review", "errored", "unscored"]
 
@@ -89,6 +90,9 @@ class TurnResult(BaseModel):
     failed_attempts: list[FailureDetail] = []
     failure: FailureDetail | None = None
     """Set only when `status == "errored"`."""
+    ambiguity: AmbiguityCheckResult | None = None
+    """The ambiguity check's result for the final attempt. `None` when the check was off,
+    dataset selection failed, or the run predates 012."""
 
 
 class ConversationResult(BaseModel):
@@ -129,3 +133,10 @@ class ConversationRun(BaseModel):
     summary: ConversationRunSummary
     text_matching: TextMatchingConfig | None = None
     """The text-matching config the data tools used. `None` means a pre-009 run."""
+    ambiguity_check: AmbiguityCheckConfig | None = None
+    """The ambiguity check config. `None` means a pre-012 run, and the check was off."""
+
+    @field_validator("text_matching", mode="before")
+    @classmethod
+    def _join_hyphens_default(cls, value: Any) -> Any:
+        return stored_text_matching(value)

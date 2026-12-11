@@ -6,7 +6,13 @@ import json
 from pathlib import Path
 
 from data_access.text_matching import TextMatchingConfig
-from qa_agent.models import FailureDetail, QuestionAnsweringResult
+from qa_agent.ambiguity import AmbiguityCheckConfig
+from qa_agent.models import (
+    AmbiguityCheckResult,
+    FailureDetail,
+    MeasureReading,
+    QuestionAnsweringResult,
+)
 from testset_runner.comparator import compare_runs
 from testset_runner.models import TargetConfiguration
 from testset_runner.runner import run_testset
@@ -475,3 +481,81 @@ def test_009_compare_accepts_runs_differing_only_in_text_matching(tmp_path: Path
     )
 
     assert len(comparison.entries) == len(run_a.results)
+
+
+# --- 012 US4: the ambiguity check recorded on the run (contracts/paths-and-records.md) ----
+
+
+def _ambiguity(decision: str = "ask_measure") -> AmbiguityCheckResult:
+    return AmbiguityCheckResult(
+        decision=decision,  # type: ignore[arg-type]
+        measure_reading=MeasureReading(
+            termos_de_medida=["valor"],
+            assunto_na_mensagem=True,
+            contexto_suficiente=True,
+            medida="ambigua",
+        ),
+        counted_measure_words=["valor"],
+    )
+
+
+def _with_ambiguity(results: list[AmbiguityCheckResult | None]) -> SequenceAnswerer:
+    return SequenceAnswerer(
+        [
+            QuestionAnsweringResult(
+                answer="Você quer o valor autorizado, empenhado, liquidado ou pago?",
+                dataset_key=DATASET_KEY,
+                outcome="needs_clarification" if ambiguity else "none",
+                ambiguity=ambiguity,
+            )
+            for ambiguity in results
+        ]
+    )
+
+
+def test_012_ambiguity_check_config_and_results_are_recorded(tmp_path: Path) -> None:
+    config = AmbiguityCheckConfig(enabled=True)
+    ambiguities = [_ambiguity("ask_measure"), None, _ambiguity("answer")]
+    store = JsonFileRunStore(tmp_path / "runs")
+
+    run = run_testset(
+        _write_testset(tmp_path, _records(3)),
+        _target(),
+        answerer=_with_ambiguity(ambiguities),
+        store=store,
+        ambiguity_check=config,
+    )
+
+    assert run.ambiguity_check == config
+    assert [r.ambiguity for r in run.results] == ambiguities
+    reloaded = store.load(tmp_path / "runs" / f"{run.run_id}.json")
+    assert reloaded.ambiguity_check == config
+    assert [r.ambiguity for r in reloaded.results] == ambiguities
+
+
+def test_012_a_disabled_check_config_is_recorded_as_given(tmp_path: Path) -> None:
+    config = AmbiguityCheckConfig(enabled=False)
+    run = run_testset(
+        _write_testset(tmp_path, _records(1)),
+        _target(),
+        answerer=_with_ambiguity([None]),
+        store=JsonFileRunStore(tmp_path / "runs"),
+        ambiguity_check=config,
+    )
+
+    assert run.ambiguity_check == config
+    assert run.results[0].ambiguity is None
+
+
+def test_012_ambiguity_check_not_given_is_recorded_as_none(tmp_path: Path) -> None:
+    store = JsonFileRunStore(tmp_path / "runs")
+    run = run_testset(
+        _write_testset(tmp_path, _records(1)),
+        _target(),
+        answerer=_with_ambiguity([_ambiguity()]),
+        store=store,
+    )
+
+    assert run.ambiguity_check is None
+    assert run.results[0].ambiguity == _ambiguity()
+    assert store.load(tmp_path / "runs" / f"{run.run_id}.json").ambiguity_check is None

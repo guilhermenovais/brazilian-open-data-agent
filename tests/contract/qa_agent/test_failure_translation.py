@@ -9,6 +9,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from dataset_selector.briefing import FileBriefingSource
+from qa_agent.ambiguity import FileCheckVocabularySource
 from dataset_selector.capabilities import select_dataset
 from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.selector import StaticDatasetSelector
@@ -37,6 +38,7 @@ def test_tier1_no_briefings_never_calls_the_model(tmp_path: Path) -> None:
         selection_logger=JsonlSelectionLogger(tmp_path / "selections.jsonl"),
         run_logger=JsonlRunLogger(log_path),
         settings=AgentSettings(model_name="test", instrument=False),
+        vocabulary_source=FileCheckVocabularySource(tmp_path),
     )
 
     assert result.outcome == "none"

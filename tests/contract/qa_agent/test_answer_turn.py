@@ -1,7 +1,8 @@
 """Contract tests for qa_agent.answer_turn (008 contracts/conversational-answering.md).
 
 These check the mechanism, not answer quality: what the model actually receives (history
-as text-only prior messages, the v3 instructions), that every turn gets a fresh step
+as text-only prior messages, the instructions of `settings.prompt_version`,
+v4 by default), that every turn gets a fresh step
 budget, that `steps` are current-turn only, and what the run log records. Answer quality
 for follow-ups and clarifications is measured by the live `run-conversations` runner.
 
@@ -27,6 +28,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import qa_agent.capabilities as qa_capabilities
+from qa_agent.ambiguity import AmbiguityCheckConfig, FileCheckVocabularySource
 from dataset_selector.briefing import FileBriefingSource
 from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.selector import StaticDatasetSelector
@@ -61,7 +63,11 @@ class Harness:
     """Runs the real `answer_turn` against a scripted model, recording what it received."""
 
     def __init__(self, tmp_path: Path, monkeypatch, *, history_char_limit: int = 16_000,
-                 briefings_root: Path = BRIEFINGS_ROOT, datasets_root: Path = DATASETS_ROOT) -> None:
+                 briefings_root: Path = BRIEFINGS_ROOT, datasets_root: Path = DATASETS_ROOT,
+                 prompt_version: str | None = None) -> None:
+        # The default must not depend on the developer's shell (011 FR-008).
+        monkeypatch.delenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", raising=False)
+        monkeypatch.delenv("QA_AGENT_PROMPT_VERSION", raising=False)
         self.log_path = tmp_path / "runs.jsonl"
         self.received: list[tuple[list[ModelMessage], str | None]] = []
         self.deps: list[AgentDeps] = []
@@ -71,8 +77,12 @@ class Harness:
             locator=LocalDatasetLocator(datasets_root),
         )
         self._selection_logger = JsonlSelectionLogger(tmp_path / "selections.jsonl")
+        versions = (
+            {} if prompt_version is None else {"prompt_version": prompt_version}
+        )
         self._settings = AgentSettings(
-            model_name="test", instrument=False, history_char_limit=history_char_limit
+            model_name="test", instrument=False, history_char_limit=history_char_limit,
+            ambiguity_check=AmbiguityCheckConfig(enabled=False), **versions
         )
 
         def recording(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -98,6 +108,7 @@ class Harness:
             selection_logger=self._selection_logger,
             run_logger=JsonlRunLogger(self.log_path),
             settings=self._settings,
+            vocabulary_source=FileCheckVocabularySource(BRIEFINGS_ROOT),
         )
 
     def log_lines(self) -> list[dict]:
@@ -141,14 +152,34 @@ def test_history_reaches_the_model_as_text_only_prior_messages(tmp_path: Path, m
     assert [p.content for p in current.parts if isinstance(p, UserPromptPart)] == ["e em 2016?"]
 
 
-def test_instructions_are_rendered_from_system_v3(tmp_path: Path, monkeypatch) -> None:
+def _briefing() -> str:
+    return (BRIEFINGS_ROOT / f"{DATASET_KEY}.md").read_text()
+
+
+def test_instructions_are_rendered_from_system_v4_by_default(tmp_path: Path, monkeypatch) -> None:
+    """011 FR-008: with no override, a conversational turn uses v4 and logs v4."""
     harness = Harness(tmp_path, monkeypatch)
 
     harness.turn("Quanto foi pago pela AEB em 2016?", [])
 
     _, instructions = harness.received[0]
-    briefing = (BRIEFINGS_ROOT / f"{DATASET_KEY}.md").read_text()
-    assert instructions == render(briefing, version="v3").strip()
+    assert instructions == render(_briefing(), version="v4").strip()
+    assert harness.log_lines()[0]["conversation"]["prompt_version"] == "v4"
+
+
+@pytest.mark.parametrize("version", ["v3", "v4"])
+def test_rendered_prompt_and_logged_version_come_from_the_same_setting(
+    tmp_path: Path, monkeypatch, version: str
+) -> None:
+    """011 FR-009/FR-010: `AgentSettings(prompt_version=...)` selects the
+    instructions the model receives and the version the run log records, together."""
+    harness = Harness(tmp_path, monkeypatch, prompt_version=version)
+
+    harness.turn("Quanto foi pago pela AEB em 2016?", [])
+
+    _, instructions = harness.received[0]
+    assert instructions == render(_briefing(), version=version).strip()
+    assert harness.log_lines()[0]["conversation"]["prompt_version"] == version
 
 
 def _use_every_step_then_answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -203,7 +234,7 @@ def test_one_log_line_with_the_conversation_block(tmp_path: Path, monkeypatch) -
         "history_turns_used": 3,
         "history_turns_dropped": 0,
         "history_char_limit": 16_000,
-        "prompt_version": "v3",
+        "prompt_version": "v4",
     }
 
 
@@ -234,6 +265,8 @@ def test_answer_turn_delegates_after_a_real_selection(tmp_path: Path, monkeypatc
         return sentinel
 
     monkeypatch.setattr(qa_capabilities, "_answer_with_selection", fake)
+    monkeypatch.delenv("QA_AGENT_CONVERSATION_PROMPT_VERSION", raising=False)
+    monkeypatch.delenv("QA_AGENT_PROMPT_VERSION", raising=False)
     context = ConversationContext(conversation_id="c", turn_index=2, history=HISTORY[:1])
 
     result = answer_turn(
@@ -245,14 +278,18 @@ def test_answer_turn_delegates_after_a_real_selection(tmp_path: Path, monkeypatc
         ),
         selection_logger=JsonlSelectionLogger(tmp_path / "selections.jsonl"),
         run_logger=JsonlRunLogger(tmp_path / "runs.jsonl"),
-        settings=AgentSettings(model_name="test", instrument=False),
+        settings=AgentSettings(
+            model_name="test", instrument=False, ambiguity_check=AmbiguityCheckConfig(enabled=False)
+        ),
+        vocabulary_source=FileCheckVocabularySource(BRIEFINGS_ROOT),
     )
 
     assert result is sentinel
     assert captured["question"] == "e em 2016?"
     assert captured["selection"].dataset_key == DATASET_KEY  # type: ignore[attr-defined]
     assert captured["history"] == HISTORY[:1]
-    assert captured["prompt_version"] == "v3"
+    assert captured["prompt_version"] == "v4"
+    assert captured["log_context"].prompt_version == "v4"  # type: ignore[attr-defined]
 
 
 def test_a_selection_failure_is_logged_with_the_conversation_block(tmp_path: Path, monkeypatch) -> None:
@@ -269,6 +306,7 @@ def test_a_selection_failure_is_logged_with_the_conversation_block(tmp_path: Pat
     assert line["dataset_key"] == "<none>"
     assert line["conversation"]["turn_index"] == 2
     assert line["conversation"]["history_turns_used"] == 1
+    assert line["conversation"]["prompt_version"] == "v4"
 
 
 def test_a_clarification_reply_is_sent_after_the_original_vague_question(
