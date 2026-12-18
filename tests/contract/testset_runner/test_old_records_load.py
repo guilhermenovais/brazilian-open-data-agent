@@ -55,11 +55,16 @@ def _assert_pre_012_text_matching(run, raw: dict) -> None:
 
 
 def _is_012_or_later(run, raw: dict) -> bool:
-    """A run written since 012 records its check config; it must load it back unchanged
-    (the pre-012 defaults below don't apply to it)."""
+    """A run written since 012 records its check config; it must load it back unchanged,
+    except that a config written before rule v4 existed loads as rule v3 (the pre-012
+    defaults below don't apply to it)."""
     if "ambiguity_check" not in raw:
         return False
-    assert run.ambiguity_check == AmbiguityCheckConfig.model_validate(raw["ambiguity_check"])
+    stored = raw["ambiguity_check"]
+    expected = {"rule": "v3", **stored} if stored is not None else None
+    assert run.ambiguity_check == (
+        None if expected is None else AmbiguityCheckConfig.model_validate(expected)
+    )
     return True
 
 
@@ -137,3 +142,13 @@ def test_old_usage_log_lines_load_with_no_ambiguity_and_no_prompt_version() -> N
 
     if checked == 0:
         pytest.skip("the usage log has no pre-012 lines")
+
+
+def test_a_check_config_without_a_rule_loads_as_rule_v3() -> None:
+    """Runs recorded before rule v4 existed ran rule v3; a new config defaults to v4."""
+    from testset_runner.models import stored_ambiguity_check
+
+    assert stored_ambiguity_check({"enabled": True, "prompts": "v1", "words": "pt_v1"})["rule"] == "v3"
+    assert stored_ambiguity_check({"enabled": True, "rule": "v4"})["rule"] == "v4"
+    assert stored_ambiguity_check(None) is None
+    assert AmbiguityCheckConfig().rule == "v4"

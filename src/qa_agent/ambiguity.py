@@ -10,8 +10,12 @@ files:
 - the language's words and reply templates, `ambiguity_resources/words_<name>.json`;
 - the calls' generic instructions, `ambiguity_resources/check_prompts_<name>.json`.
 
-The rule reproduces the frozen prototype (`specs/012-measure-ambiguity-check/evidence/
-frozen_rule_v3.py`) step by step. It must not be re-tuned without a new held-out set.
+Two rule versions are kept (`AmbiguityCheckConfig.rule`):
+- `v3` reproduces the frozen prototype (`specs/012-measure-ambiguity-check/evidence/
+  frozen_rule_v3.py`) step by step;
+- `v4` (the default) changes the subject and measure steps only, fitted to the final
+  acceptance runs' errors and validated on held-out set 4 (`evidence/measure-heldout-4.json`).
+Neither must be re-tuned without a new held-out set.
 """
 
 import functools
@@ -48,6 +52,9 @@ class AmbiguityCheckConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     enabled: bool = True
+    rule: Literal["v3", "v4"] = Field(
+        default="v4", description="The decision rule's version (see `decide`)."
+    )
     prompts: str = Field(
         default="v1", description="Must name `ambiguity_resources/check_prompts_<name>.json`."
     )
@@ -87,12 +94,12 @@ def ambiguity_check_from(flag_off: bool, env: str | None) -> AmbiguityCheckConfi
 
 
 def describe_check(config: AmbiguityCheckConfig | None) -> str:
-    """`on (prompts v1, words pt_v1)`, `off`, or `not recorded`, for run summaries."""
+    """`on (rule v4, prompts v1, words pt_v1)`, `off`, or `not recorded`, for run summaries."""
     if config is None:
         return "not recorded"
     if not config.enabled:
         return "off"
-    return f"on (prompts {config.prompts}, words {config.words})"
+    return f"on (rule {config.rule}, prompts {config.prompts}, words {config.words})"
 
 
 class EntityField(BaseModel):
@@ -113,6 +120,9 @@ class CheckVocabulary(BaseModel):
     measure_section_heading: str = Field(min_length=1)
     ambiguous_wordings: list[str] = []
     measure_names: list[str] = []
+    measure_wordings: list[str] = []
+    """Wordings that name one measure (the briefing's table). Rule v4: a message containing
+    one is not asked which measure it means."""
     names_source: str | None = None
     period_field: str | None = None
     entity_fields: list[EntityField] = []
@@ -129,6 +139,10 @@ class CheckVocabulary(BaseModel):
     @functools.cached_property
     def ambiguous_normalized(self) -> frozenset[str]:
         return frozenset(normalize(w) for w in self.ambiguous_wordings)
+
+    @functools.cached_property
+    def measure_wordings_normalized(self) -> frozenset[str]:
+        return frozenset(w for w in (normalize(x) for x in self.measure_wordings) if w)
 
     @functools.cached_property
     def nouns_normalized(self) -> frozenset[str]:
@@ -298,20 +312,45 @@ def _present(values: list[Any]) -> set[str]:
     return {str(v) for v in values if not (v is None or bool(pd.isna(v))) and str(v).strip()}
 
 
+def named_measure_wordings(message: str, vocabulary: CheckVocabulary) -> list[str]:
+    """The vocabulary's measure-naming wordings that start a word of `message` (rule v4).
+
+    Matching at a word start, with any ending, lets "gasto" find "gastos" and "empenhado"
+    find "empenhados", but keeps "pago" out of "apagou"."""
+    normalized_message = normalize(message)
+    return sorted(
+        w for w in vocabulary.measure_wordings_normalized
+        if re.search(rf"(?<!\w){re.escape(w)}", normalized_message)
+    )
+
+
 def decide(
     message: str,
     measure: MeasureReading,
     references: list[ReferenceResolution] | None,
     vocabulary: CheckVocabulary,
+    rule: Literal["v3", "v4"] = "v4",
 ) -> CheckDecision:
     """FR-003's rules, in order: ask subject, ask measure, ask entity, answer.
 
-    `references=None` means the reference call did not run, so rule 3 can't fire."""
+    `references=None` means the reference call did not run, so rule 3 can't fire.
+
+    Rule v4 differs from v3 in two steps:
+    - subject: when the context is insufficient but the message has an indefinite
+      reference ("uma ação"), the entity question is asked instead, being more specific;
+    - measure: no measure question when the model reads that no value is asked
+      (`nao_se_aplica`), or when the message itself contains a wording that names one
+      measure (`measure_wordings`), as the briefing's table says."""
     if not measure.contexto_suficiente:
+        if rule == "v4" and any(r.kind == "indefinite" for r in references or []):
+            return "ask_entity"
         return "ask_subject"
     counted = counted_measure_words(message, measure.termos_de_medida)
     if counted and all(word in vocabulary.ambiguous_normalized for word in counted):
-        return "ask_measure"
+        if rule == "v3" or (
+            measure.medida != "nao_se_aplica" and not named_measure_wordings(message, vocabulary)
+        ):
+            return "ask_measure"
     if _entity_triggers(references or []):
         return "ask_entity"
     return "answer"

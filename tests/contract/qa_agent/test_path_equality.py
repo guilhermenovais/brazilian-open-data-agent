@@ -31,7 +31,7 @@ from dataset_selector.briefing import FileBriefingSource
 from dataset_selector.locator import LocalDatasetLocator
 from dataset_selector.selector import StaticDatasetSelector
 from dataset_selector.usage_log import JsonlSelectionLogger
-from qa_agent.ambiguity import FileCheckVocabularySource
+from qa_agent.ambiguity import FileCheckVocabularySource, named_measure_wordings
 from qa_agent.capabilities import answer_question, answer_turn
 from qa_agent.conversation import ConversationContext
 from qa_agent.run_log import JsonlRunLogger
@@ -46,7 +46,14 @@ MEASURE_TOOL = "classificar"
 REFERENCE_TOOL = "extrair"
 
 QUESTIONS: list[str] = [item["question"] for item in json.loads(TESTSET.read_text())]
-ORCAMENTO_QUESTIONS = [q for q in QUESTIONS if "orçamento" in q.lower()]
+# The "orçamento" questions that name no measure: rule v4 doesn't ask the others.
+ORCAMENTO_QUESTIONS = [
+    q for q in QUESTIONS
+    if "orçamento" in q.lower()
+    and not named_measure_wordings(
+        q, FileCheckVocabularySource(BRIEFINGS_ROOT).get("orcamentos-aeb-csv")
+    )
+]
 
 # Message keys whose values differ between two otherwise identical runs: pydantic-ai
 # stamps every run with a fresh id (`conversation_id`, unrelated to our chat id) and
@@ -173,7 +180,8 @@ def _run_both(question: str, scenario: str, tmp_path: Path, monkeypatch) -> None
     if expected_decision == "answer":
         assert kinds[0] == "measure" and kinds[-1] == "agent"
     else:
-        assert kinds == ["measure"]
+        # Rule v4 also runs the reference call on a subject ask; never the agent.
+        assert kinds[0] == "measure" and "agent" not in kinds
         assert standalone.outcome == "needs_clarification"
 
     assert turn_requests == standalone_requests

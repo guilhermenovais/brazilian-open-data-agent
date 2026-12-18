@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field, field_validator
 from qa_agent.ambiguity import AmbiguityCheckConfig
 from qa_agent.models import AmbiguityCheckResult, FailureDetail, Outcome, RetrievalStep
 from data_access.text_matching import TextMatchingConfig
-from testset_runner.models import RetryPolicy, TargetConfiguration, stored_text_matching
+from testset_runner.models import (
+    RetryPolicy,
+    TargetConfiguration,
+    stored_ambiguity_check,
+    stored_text_matching,
+)
 
 TurnStatus = Literal["matched", "not_matched", "needs_review", "errored", "unscored"]
 
@@ -140,3 +145,8 @@ class ConversationRun(BaseModel):
     @classmethod
     def _join_hyphens_default(cls, value: Any) -> Any:
         return stored_text_matching(value)
+
+    @field_validator("ambiguity_check", mode="before")
+    @classmethod
+    def _rule_default(cls, value: Any) -> Any:
+        return stored_ambiguity_check(value)

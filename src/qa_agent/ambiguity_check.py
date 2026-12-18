@@ -2,8 +2,9 @@
 
 The pydantic-ai wiring of the check; the rule itself is in `qa_agent.ambiguity`. Two
 narrow calls with no tools (research R2): the measure call always runs, and the reference
-call runs only when the measure rules let the turn through and the dataset declares
-checked entity fields. The model only copies words out of the message and rates the
+call runs only when the dataset declares checked entity fields and the measure rules let
+the turn through (or, rule v4, when the subject rule asks: an indefinite reference turns
+that into the entity question). The model only copies words out of the message and rates the
 context; the decision is code (Principle VI).
 
 The check never raises and never blocks a turn: any failure is recorded as
@@ -75,8 +76,9 @@ def run_check(
             ).output
 
         measure = MeasureReading.model_validate(ask(measure_call))
-        decision = decide(message, measure, None, vocabulary)
-        if decision == "answer" and vocabulary.entity_fields:
+        decision = decide(message, measure, None, vocabulary, config.rule)
+        needs_references = decision == "answer" or (config.rule == "v4" and decision == "ask_subject")
+        if needs_references and vocabulary.entity_fields:
             reading = ReferenceReading.model_validate(ask(reference_call))
             rules = MatchRules.from_config(settings.text_matching)
             names: list[pd.DataFrame] = []
@@ -93,7 +95,7 @@ def run_check(
                 )
                 for reference in reading.mencoes
             ]
-            decision = decide(message, measure, references, vocabulary)
+            decision = decide(message, measure, references, vocabulary, config.rule)
     except Exception as exc:
         return AmbiguityCheckResult(
             decision="check_failed",

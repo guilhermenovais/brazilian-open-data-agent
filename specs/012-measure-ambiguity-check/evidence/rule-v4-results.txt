@@ -1,0 +1,44 @@
+== held-out set 4 (labelled before the run) ==
+OK  p01 exp=answer      v3=answer      v4=answer      ['orçamento autorizado'] indicada ctx=True refs=[] | Qual foi o orçamento autorizado da AEB em 2004?
+OK  p02 exp=answer      v3=ask_measure v4=answer      ['orçamento'] ambigua ctx=True refs=[] | Quanto do orçamento de 2007 foi efetivamente pago?
+OK  p03 exp=answer      v3=ask_measure v4=answer      ['orçamento'] ambigua ctx=True refs=[] | Qual foi o orçamento (valor empenhado) da AEB em 2011?
+OK  p04 exp=answer      v3=answer      v4=answer      ['orçamento liquidado'] ambigua ctx=True refs=[] | Qual o valor do orçamento liquidado em 2013?
+OK  p05 exp=answer      v3=answer      v4=answer      ['gasto'] indicada ctx=True refs=[('AEB', 'matches')] | Quanto dos recursos de 2009 foi gasto pela AEB?
+OK  p06 exp=answer      v3=answer      v4=answer      ['dotação'] indicada ctx=True refs=[] | Qual foi a dotação do orçamento da AEB em 2016?
+OK  p07 exp=answer      v3=ask_measure v4=answer      ['orçamento'] nao_se_aplica ctx=True refs=[('ações', 'bare'), ('orçamento da AEB', 'matches'), ('2012', 'matches')] | Quantas ações constam no orçamento da AEB em 2012?
+OK  p08 exp=answer      v3=ask_measure v4=answer      ['orçamento'] nao_se_aplica ctx=True refs=[('programas', 'bare')] | Quantos programas aparecem no orçamento de 2003?
+OK  p09 exp=answer      v3=ask_measure v4=answer      ['orçamento'] nao_se_aplica ctx=True refs=[] | Em quais anos o orçamento da AEB tem registros?
+OK  p10 exp=answer      v3=ask_measure v4=answer      ['orçamento'] nao_se_aplica ctx=True refs=[('AEB', 'matches')] | Qual unidade orçamentária aparece no orçamento da AEB em 2010?
+OK  p11 exp=answer      v3=answer      v4=answer      ['empenhado'] indicada ctx=True refs=[('2015', 'matches')] | Quantas ações tiveram recursos empenhados em 2015?
+OK  p12 exp=answer      v3=answer      v4=answer      ['desembolso', 'orçamento de 2018'] indicada ctx=True refs=[] | Qual foi o desembolso total do orçamento de 2018?
+OK  q01 exp=ask_measure v3=ask_measure v4=ask_measure ['orçamento'] ambigua ctx=True refs=[] | Qual foi o orçamento da AEB em 2008?
+OK  q02 exp=ask_measure v3=ask_measure v4=ask_measure ['recursos'] ambigua ctx=True refs=[] | Quanto a AEB teve de recursos em 2014?
+OK  q03 exp=ask_measure v3=ask_measure v4=ask_measure ['orçamento'] ambigua ctx=True refs=[] | Qual foi o valor do orçamento total de 2001?
+OK  q04 exp=ask_measure v3=ask_measure v4=ask_measure ['orçamento'] ambigua ctx=True refs=[] | Qual o orçamento do programa espacial em 2006?
+OK  q05 exp=ask_measure v3=ask_measure v4=ask_measure ['orçamento'] ambigua ctx=True refs=[] | De quanto foi o orçamento da AEB no ano de 2017?
+OK  q06 exp=ask_measure v3=ask_measure v4=ask_measure ['orçamento'] indicada ctx=True refs=[] | Quanto de orçamento a AEB recebeu em 2012?
+BAD q07 exp=ask_measure v3=ask_measure v4=answer      ['recursos'] nao_se_aplica ctx=True refs=[('Agência Espacial Brasileira', 'matches')] | Quais foram os recursos da Agência Espacial Brasileira em 2019?
+OK  e01 exp=ask_entity  v3=ask_entity  v4=ask_entity  ['pago'] indicada ctx=True refs=[('um programa', 'indefinite')] | Quanto foi pago em um programa?
+OK  e02 exp=ask_entity  v3=ask_entity  v4=ask_entity  ['empenhado'] indicada ctx=True refs=[('uma ação', 'indefinite')] | Quero saber o valor empenhado de uma ação.
+BAD e03 exp=ask_entity  v3=ask_subject v4=ask_subject ['gasto'] indicada ctx=False refs=[('Qual foi o gasto de algum projeto?', 'matches')] | Qual foi o gasto de algum projeto?
+OK  e04 exp=ask_entity  v3=ask_subject v4=ask_entity  ['liquidado'] indicada ctx=False refs=[('alguma ação', 'indefinite')] | Me diga quanto foi liquidado em alguma ação.
+OK  s01 exp=ask_subject v3=ask_subject v4=ask_subject [] nao_se_aplica ctx=False refs=[] | e em 2016?
+OK  s02 exp=ask_subject v3=ask_subject v4=ask_subject ['liquidado'] indicada ctx=False refs=[] | e quanto foi liquidado?
+held-out 4: v3 17/25, v4 23/25
+== standalone 50 (want: answer, #49 ask_measure) ==
+#21 want=answer v3=ask_measure v4=answer ['orçamento'] ambigua ctx=True refs=[] | Qual foi o orçamento total (dotação) do ano de 2002?
+#28 want=answer v3=ask_measure v4=answer ['orçamento'] nao_se_aplica ctx=True refs=[('Quantos registros de ações orçamentárias existem no orçamento de 2006?', 'matches')] | Quantos registros de ações orçamentárias existem no orçamento de 2006?
+standalone wrong decisions: v3 2, v4 0
+== conversations 58 (non-answer decisions; history from run 20261211T094901983341Z) ==
+clarification-01 t1 v3=ask_measure v4=ask_measure | Me fale sobre o orçamento.
+clarification-03 t1 v3=ask_measure v4=ask_measure | Qual foi o valor do orçamento da Agência Espacial Brasileira
+clarification-insufficient-01 t1 v3=ask_subject v4=ask_entity  <- changed | Quero saber quanto foi gasto em uma ação.
+clarification-insufficient-01 t2 v3=ask_entity v4=ask_entity | aquela do satélite
+clarification-ignored-01 t1 v3=ask_measure v4=ask_measure | Me fale sobre o orçamento.
+fresh-chat-follow-up-01 t1 v3=ask_subject v4=ask_subject | e em 2016?
+fresh-chat-follow-up-02 t1 v3=ask_subject v4=ask_subject | e o empenhado?
+clarification-follow-up-01 t2 v3=ask_measure v4=ask_measure | e o orçamento de 2013?
+== held-out sets 1-3 (spent; information only) ==
+entity-heldout.json: v3 16/18, v4 16/18
+entity-heldout-2.json: v3 18/20, v4 18/20
+entity-heldout-3.json: v3 15/20, v4 15/20

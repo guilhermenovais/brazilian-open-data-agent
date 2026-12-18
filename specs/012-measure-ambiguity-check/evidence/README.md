@@ -79,3 +79,43 @@
 | v3 + fragment guard | set 3 | 0/12 (1 in rerun) | 4/8 (3 entity + 1 subject) |
 
 The rule rarely asks when it shouldn't. It catches only about half of the realistic unidentified references, and the main limit is the reference call: fragments, copied examples, merged references and missing references.
+
+# Rule v4 (subject and measure steps): held-out set 4
+
+- **Why**: on the deterministic server (per-request seed, no prefix caching), the final
+  acceptance runs under v3 had three stable errors: standalone #21 and #28 got the measure
+  question, and "Quero saber quanto foi gasto em uma ação." got the subject question
+  instead of the entity one.
+- **What changed** (product `decide(..., rule="v4")`, decided from those three errors
+  before set 4 was written):
+  - measure step: no measure question when the model reads that no value is asked
+    (`medida == "nao_se_aplica"`, #28), or when the message itself contains a wording from
+    the briefing's table that names one measure (sidecar `measure_wordings`, matched at a
+    word start; #21, "orçamento total (dotação)");
+  - subject step: when the context is insufficient, the reference call also runs, and an
+    indefinite reference turns the subject question into the entity question.
+  The calls, prompts and words are unchanged; v3 stays selectable (`AmbiguityCheckConfig.rule`).
+- `measure-heldout-4.json`: 25 new cases (12 answer, 7 ask_measure, 4 ask_entity, 2
+  ask_subject), labelled from the briefing before the run. Hash `8e62551`.
+- `run_rule_v4.py` / `rule-v4-results.txt`: one run (the server is deterministic). Both
+  rules run on the same model readings; the script asserts the measure reading is identical.
+
+| Set | Rule v3 | Rule v4 |
+|---|---|---|
+| Held-out 4 (25) | 17/25 | **23/25** |
+| Held-out 4, should answer (12) | 7 false measure asks | **0 false asks** |
+| Held-out 4, should ask measure (7) | 7/7 | 6/7 (q07 missed) |
+| Held-out 4, should ask entity (4) | 2/4 (2 got the subject ask) | 3/4 (e03 got the subject ask) |
+| Held-out 4, should ask subject (2) | 2/2 | 2/2 |
+| Standalone (50) | 2 wrong (#21, #28) | **0 wrong** |
+| Conversations (58) | the 8 targeted turns | the same 8; only `clarification-insufficient-01` t1 changes, subject → entity |
+| Held-out 1-3 (spent, information) | 16/18, 18/20, 15/20 | the same |
+
+## Misses (set 4)
+
+- **q07** "Quais foram os recursos da Agência Espacial Brasileira em 2019?": the model read
+  `nao_se_aplica`, so v4 answers. This is the cost of trusting the model's `medida`: one
+  missed ask in 7, against 5 false asks avoided in 12 (p07-p10, and #28).
+- **e03** "Qual foi o gasto de algum projeto?": the reference call returned the whole
+  message, not "algum projeto", so no indefinite reference was found. The subject question
+  is still asked (no amount). Both rules miss it the same way.

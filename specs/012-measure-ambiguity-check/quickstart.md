@@ -48,7 +48,8 @@ Expected: empty (FR-013, FR-015).
 ## 2. Parity pre-check (information; before acceptance)
 
 This compares the product check's decisions with frozen v3's on the same inputs (research
-R2, R14).
+R2, R14). It runs the product under `rule="v3"`: the default rule v4 differs from frozen v3
+by design (see `evidence/rule-v4-results.txt`).
 
 ```bash
 python - <<'EOF'
@@ -56,16 +57,18 @@ import json, sys
 sys.path.insert(0, "specs/012-measure-ambiguity-check/evidence")
 from frozen_rule_v3 import decide as frozen_decide
 from qa_agent.answerer import QaAgentQuestionAnswerer
+from qa_agent.ambiguity import AmbiguityCheckConfig
 from qa_agent.ambiguity_check import run_check
 from qa_agent.conversation import ConversationTurn
 from dataset_selector.capabilities import select_dataset
 
 a = QaAgentQuestionAnswerer("qwen3-8b-nothink", "http://localhost:8000/v1", api_key="EMPTY")
+v3 = a._settings.model_copy(update={"ambiguity_check": AmbiguityCheckConfig(rule="v3")})
 def product(hist, msg):
     sel = select_dataset(msg, a._selector, a._selection_logger)
     turns = [ConversationTurn(question=q, answer=r or None) for q, r in hist]
     return run_check(msg, history=turns, selection=sel,
-                     vocabulary_source=a._vocabulary_source, settings=a._settings).decision
+                     vocabulary_source=a._vocabulary_source, settings=v3).decision
 cases = [([], q["question"], f"#{q['n']}") for q in json.load(open("data/testsets/orcamentos-aeb-csv.json"))]
 run = json.load(open("data/conversation_runs/20261211T094901983341Z.json"))
 ts = {c["id"]: c for c in json.load(open("data/testsets/conversations/orcamentos-aeb-csv-conversations.json"))}
@@ -101,7 +104,7 @@ export COFF=<off run id> CON=<on run id>
 ```
 
 Expected: both summaries show `prompt: v4`. One says `Ambiguity check: off`, and the other
-says `Ambiguity check: on (prompts v1, words pt_v1)` with a decision count line.
+says `Ambiguity check: on (rule v4, prompts v1, words pt_v1)` with a decision count line.
 
 Then run the judging helper. It keeps 011's per-run criteria and pairs the runs by check
 on/off (research R14):

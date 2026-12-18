@@ -1058,7 +1058,7 @@ def test_012_us4_summary_prints_the_check_and_its_decisions_when_on(
 
     assert exit_code == 0
     following = _after_text_matching(capsys.readouterr().out)
-    assert following[0] == "Ambiguity check: on (prompts v1, words pt_v1)"
+    assert following[0] == "Ambiguity check: on (rule v4, prompts v1, words pt_v1)"
     assert following[1] == _DECISIONS_LINE
 
 

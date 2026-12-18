@@ -8,6 +8,7 @@ reference resolutions. The history is never an input (US3). These tests use the 
 """
 
 from collections.abc import Callable
+from typing import Any
 from pathlib import Path
 
 import pandas as pd
@@ -383,3 +384,54 @@ def test_ask_entity_reply_states_no_amount_and_no_name(names: pd.DataFrame) -> N
         for value in names[field].dropna()
     }
     assert not any(name and name in reply for name in stored)
+
+
+# --- rule v4 -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("message", "named"),
+    [
+        ("Qual foi o orçamento total (dotação) do ano de 2002?", ["dotacao"]),
+        ("Quero saber sobre os gastos da AEB.", ["gasto"]),
+        ("Quantas ações tiveram recursos empenhados em 2015?", ["empenhado"]),
+        ("Qual o orçamento previsto para 2003?", ["orcamento previsto"]),
+        ("Quem apagou o orçamento de 2005?", []),
+        ("Qual foi o valor do orçamento da AEB em 2005?", []),
+    ],
+)
+def test_measure_wordings_are_found_at_a_word_start(message: str, named: list[str]) -> None:
+    assert ambiguity.named_measure_wordings(message, VOCABULARY) == named
+
+
+def _reading(terms: list[str], medida: Any, sufficient: bool = True) -> MeasureReading:
+    return MeasureReading(
+        termos_de_medida=terms, assunto_na_mensagem=True, contexto_suficiente=sufficient, medida=medida
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "reading", "v3", "v4"),
+    [
+        # #21: a named measure wins over the model's ambiguous reading.
+        ("Qual foi o orçamento total (dotação) do ano de 2002?", _reading(["orçamento"], "ambigua"), "ask_measure", "answer"),
+        # #28: no value asked.
+        ("Quantos registros existem no orçamento de 2006?", _reading(["orçamento"], "nao_se_aplica"), "ask_measure", "answer"),
+        # #49: still asked under both.
+        ("Qual foi o valor do orçamento da AEB em 2005?", _reading(["valor do orçamento"], "ambigua"), "ask_measure", "ask_measure"),
+    ],
+)
+def test_rule_v4_measure_step(message: str, reading: MeasureReading, v3: str, v4: str) -> None:
+    assert ambiguity.decide(message, reading, None, VOCABULARY, "v3") == v3
+    assert ambiguity.decide(message, reading, None, VOCABULARY, "v4") == v4
+
+
+def test_rule_v4_subject_step_prefers_an_indefinite_reference() -> None:
+    reading = _reading([], "nao_se_aplica", sufficient=False)
+    indefinite = [ReferenceResolution(reference="uma ação", kind="indefinite", fields=["nome_acao"])]
+    several = [ReferenceResolution(reference="satélite", kind="matches", match_count=5, fields=["nome_acao"])]
+    message = "Quero saber quanto foi gasto em uma ação."
+    assert ambiguity.decide(message, reading, indefinite, VOCABULARY, "v3") == "ask_subject"
+    assert ambiguity.decide(message, reading, indefinite, VOCABULARY, "v4") == "ask_entity"
+    assert ambiguity.decide(message, reading, several, VOCABULARY, "v4") == "ask_subject"
+    assert ambiguity.decide(message, reading, None, VOCABULARY, "v4") == "ask_subject"

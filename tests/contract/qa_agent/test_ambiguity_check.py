@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
+import pytest
 from pydantic_ai.messages import (
     SystemPromptPart,
     ModelMessage,
@@ -260,9 +261,9 @@ def test_a_measure_word_not_in_the_message_is_not_counted(tmp_path: Path, monkey
     assert harness.of_kind("agent")
 
 
-def test_insufficient_context_asks_for_the_subject_without_the_reference_call(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_insufficient_context_asks_for_the_subject(tmp_path: Path, monkeypatch) -> None:
+    """Rule v4 runs the reference call on a subject ask; with no indefinite reference the
+    subject question stands."""
     message = "e em 2013?"
     harness = Harness(tmp_path, monkeypatch)
     harness.measure_readings[message] = _measure([], sufficient=False, medida="nao_se_aplica")
@@ -272,8 +273,8 @@ def test_insufficient_context_asks_for_the_subject_without_the_reference_call(
     assert result.outcome == "needs_clarification"
     assert result.ambiguity is not None
     assert result.ambiguity.decision == "ask_subject"
-    assert result.ambiguity.references is None
-    assert harness.of_kind("reference") == []
+    assert result.ambiguity.references == []
+    assert len(harness.of_kind("reference")) == 1
     assert harness.of_kind("agent") == []
     assert not contains_amount(result.answer)
     assert harness.log_lines()[0]["ambiguity"]["decision"] == "ask_subject"
@@ -555,10 +556,35 @@ def test_an_exact_name_beside_a_fragment_lets_the_agent_answer(
     assert result.outcome == "full"
 
 
-def test_no_reference_call_when_the_subject_question_is_already_decided(
+def test_an_indefinite_reference_turns_the_subject_question_into_the_entity_question(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """Rule v4: "uma ação" with insufficient context gets the more specific entity ask."""
     harness = Harness(tmp_path, monkeypatch)
+    harness.measure_readings[INDEFINITE_ASK] = _measure([], sufficient=False, medida="nao_se_aplica")
+    harness.references[INDEFINITE_ASK] = ["uma ação"]
+
+    result = harness.turn(INDEFINITE_ASK, [])
+
+    assert result.ambiguity is not None
+    assert result.ambiguity.decision == "ask_entity"
+    assert result.outcome == "needs_clarification"
+    assert "ação" in result.answer
+    (reference,) = result.ambiguity.references or []
+    assert reference.kind == "indefinite"
+    assert harness.of_kind("agent") == []
+
+
+def _rule_v3() -> AgentSettings:
+    return AgentSettings(
+        model_name="test", instrument=False, ambiguity_check=AmbiguityCheckConfig(rule="v3")
+    )
+
+
+def test_rule_v3_makes_no_reference_call_when_the_subject_question_is_already_decided(
+    tmp_path: Path, monkeypatch
+) -> None:
+    harness = Harness(tmp_path, monkeypatch, settings=_rule_v3())
     harness.measure_readings[INDEFINITE_ASK] = _measure([], sufficient=False, medida="nao_se_aplica")
     harness.references[INDEFINITE_ASK] = ["uma ação"]
 
@@ -569,6 +595,54 @@ def test_no_reference_call_when_the_subject_question_is_already_decided(
     assert result.ambiguity.references is None
     assert harness.of_kind("reference") == []
     assert harness.of_kind("agent") == []
+
+
+NAMED_IN_PARENTHESES = "Qual foi o orçamento total (dotação) do ano de 2002?"
+COUNT_IN_THE_BUDGET = "Quantos registros de ações orçamentárias existem no orçamento de 2006?"
+
+
+def test_a_measure_named_in_the_message_wins_over_an_ambiguous_reading(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Standalone #21: the model copied only "orçamento", but "dotação" names the measure."""
+    harness = Harness(tmp_path, monkeypatch)
+    harness.measure_readings[NAMED_IN_PARENTHESES] = _measure(["orçamento"], medida="ambigua")
+    harness.agent_script = _one_tool_call_then_answer
+
+    result = harness.turn(NAMED_IN_PARENTHESES, [])
+
+    assert result.ambiguity is not None
+    assert result.ambiguity.decision == "answer"
+    assert harness.of_kind("agent")
+
+
+def test_no_measure_question_when_no_value_is_asked(tmp_path: Path, monkeypatch) -> None:
+    """Standalone #28: a count; "orçamento" is copied but the model reads no value asked."""
+    harness = Harness(tmp_path, monkeypatch)
+    harness.measure_readings[COUNT_IN_THE_BUDGET] = _measure(["orçamento"], medida="nao_se_aplica")
+    harness.agent_script = _one_tool_call_then_answer
+
+    result = harness.turn(COUNT_IN_THE_BUDGET, [])
+
+    assert result.ambiguity is not None
+    assert result.ambiguity.decision == "answer"
+    assert harness.of_kind("agent")
+
+
+@pytest.mark.parametrize(
+    ("message", "medida"),
+    [(NAMED_IN_PARENTHESES, "ambigua"), (COUNT_IN_THE_BUDGET, "nao_se_aplica")],
+)
+def test_rule_v3_asks_the_measure_on_any_counted_ambiguous_word(
+    tmp_path: Path, monkeypatch, message: str, medida: str
+) -> None:
+    harness = Harness(tmp_path, monkeypatch, settings=_rule_v3())
+    harness.measure_readings[message] = _measure(["orçamento"], medida=medida)
+
+    result = harness.turn(message, [])
+
+    assert result.ambiguity is not None
+    assert result.ambiguity.decision == "ask_measure"
 
 
 def test_no_reference_call_when_the_measure_question_is_already_decided(

@@ -137,6 +137,19 @@ class TestRun(BaseModel):
     def _join_hyphens_default(cls, value: Any) -> Any:
         return stored_text_matching(value)
 
+    @field_validator("ambiguity_check", mode="before")
+    @classmethod
+    def _rule_default(cls, value: Any) -> Any:
+        return stored_ambiguity_check(value)
+
+
+def stored_ambiguity_check(value: Any) -> Any:
+    """A stored `ambiguity_check` dict without `rule` was made before rule v4 existed: it
+    ran rule v3, so it loads as `v3`."""
+    if isinstance(value, dict) and "rule" not in value:
+        return {**value, "rule": "v3"}
+    return value
+
 
 def stored_text_matching(value: Any) -> Any:
     """A stored `text_matching` dict without `join_hyphens` predates 012, which added the

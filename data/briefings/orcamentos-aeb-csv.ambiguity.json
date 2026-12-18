@@ -11,6 +11,20 @@
     "valor liquidado",
     "valor pago"
   ],
+  "measure_wordings": [
+    "gasto",
+    "gastou",
+    "pago",
+    "pagamento",
+    "desembolso",
+    "orçamento previsto",
+    "dotação",
+    "autorizado",
+    "empenhado",
+    "empenho",
+    "liquidado",
+    "liquidação"
+  ],
   "names_source": "dados_gerais/tb_geral.csv",
   "period_field": "data_ano",
   "entity_fields": [

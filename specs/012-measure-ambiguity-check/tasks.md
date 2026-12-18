@@ -320,6 +320,17 @@ A failing SC is fixed by a new resource version, a briefing change or a rule cha
 
 ---
 
+## Phase: after the first acceptance (2026-12-11 to 2026-12-18)
+
+The first acceptance failed (`results.md`). These tasks record what was done after that, in order.
+
+- [X] T069 Restore server determinism (option 1): restart vLLM with `--no-enable-prefix-caching`; send a fixed per-request `seed` from the agent and the check (`agent_factory.REQUEST_SEED`); rerun the parity pre-check (0 of 128 differ)
+- [X] T070 Run the four acceptance runs once each on the deterministic server, judge them and do the web UI check. Conversation criteria pass; SC-012 (#21, #28) and the web UI entity step fail, now stably (`results.md`, "Option 1")
+- [X] T071 Write and label held-out set 4 (`evidence/measure-heldout-4.json`, hash `8e62551`) before any rule v4 code exists
+- [X] T072 Rule v4 in `decide`/`run_check`: measure step skips `nao_se_aplica` and messages with a measure-naming wording (sidecar `measure_wordings`); subject step asks the entity on an indefinite reference. `AmbiguityCheckConfig.rule` (default `v4`; stored configs without it load as `v3`); tests; contract, data model and quickstart updated (parity pins `rule="v3"`)
+- [X] T073 Run rule v3 vs v4 once on held-out set 4, the standalone set, the conversations and sets 1–3 (`evidence/run_rule_v4.py`, `evidence/rule-v4-results.txt`): v4 23/25, v3 17/25
+- [X] T074 Check-on acceptance runs under rule v4, each once, paired with T070's check-off runs; web UI check on a fresh server. Every criterion passes (`results.md`, "Rule v4")
+
 ## Notes
 
 - [P] = different files, no dependency on an incomplete task.

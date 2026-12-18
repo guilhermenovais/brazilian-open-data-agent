@@ -92,6 +92,7 @@ The context flag is `measure_reading.contexto_suficiente`, so it isn't stored tw
 | Field | Type | Default | Validation |
 |---|---|---|---|
 | `enabled` | `bool` | `True` | |
+| `rule` | `Literal["v3", "v4"]` | `"v4"` | A stored config without it loads as `"v3"` (it predates v4) |
 | `prompts` | `str` | `"v1"` | `ambiguity_resources/check_prompts_<name>.json` exists |
 | `words` | `str` | `"pt_v1"` | `ambiguity_resources/words_<name>.json` exists |
 
@@ -126,6 +127,8 @@ The context flag is `measure_reading.contexto_suficiente`, so it isn't stored tw
   "measure_section_heading": "Qual medida a pergunta pede",
   "ambiguous_wordings": ["orçamento", "valor do orçamento", "recursos"],
   "measure_names": ["valor autorizado (dotação)", "valor empenhado", "valor liquidado", "valor pago"],
+  "measure_wordings": ["gasto", "gastou", "pago", "pagamento", "desembolso", "orçamento previsto",
+                       "dotação", "autorizado", "empenhado", "empenho", "liquidado", "liquidação"],
   "names_source": "dados_gerais/tb_geral.csv",
   "period_field": "data_ano",
   "entity_fields": [

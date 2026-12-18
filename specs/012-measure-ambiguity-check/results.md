@@ -1,12 +1,25 @@
 # Results: 012 Ambiguity Check Before Answering
 
-**Date**: 2026-12-11 · **Model**: `qwen3-8b-nothink` (local vLLM, `localhost:8000`) ·
+**Date**: 2026-12-11; rule v4 runs 2026-12-18 · **Model**: `qwen3-8b-nothink` (local vLLM, `localhost:8000`) ·
 **Prompt**: v4 · **Check resources**: prompts `v1`, words `pt_v1`
 
-**Verdict: acceptance FAILS** on SC-004, SC-005, SC-012 (standalone), the `check_failed`
-gate, and the web UI entity step. Per the acceptance rule, nothing was re-run or tuned
-after the runs. The failures and their causes are below. The fix needs a decision (see
-"Open decisions").
+**Verdict (2026-12-18, rule v4): acceptance PASSES.** Every criterion passes on the
+deterministic server: SC-001–SC-007, SC-011, SC-012, SC-013, the web UI (SC-009 and the
+entity step) and no `check_failed`. Under rule v3 the same server gave three stable errors
+(standalone #21 and #28, the web UI entity step; "Option 1" below). Rule v4 fixes them. It
+was validated on a fresh held-out set (set 4, labelled before the run) before these runs,
+and each run was made once ("Rule v4" at the end). The first-round results below are kept
+as recorded.
+
+## Summary: what was tried, why it failed, why it works now
+
+| Round | What changed | Result | Why |
+|---|---|---|---|
+| Parity pre-check, run 1 | — | 6 of 128 decisions differ from frozen v3 | pydantic-ai rewrote the check's request (dropped schema titles, added `strict`, stripped the instructions, no seed). Fixed with `StructuredDict` + a no-op schema transformer, `strict=False`, a system part and `seed=0` |
+| Parity pre-check, run 2 | request fixed | 2 of 128 differ | server variance, not the product |
+| First acceptance (2026-12-11) | — | **fails**: SC-004, SC-005, SC-012, one `check_failed`, web UI entity step | mostly run-to-run variance: Qwen samples (temperature 0.6), the server seed is one global RNG, and prefix caching changes numerics, so the same input gave different answers |
+| Option 1 (2026-12-11/18) | vLLM `--no-enable-prefix-caching`; per-request `seed=0` in the agent and the check | parity 0 of 128; conversation criteria all pass; **still fails** SC-012 (#21, #28) and the web UI entity step | the variance failures were gone; what remained were stable readings that rule v3 decides wrongly. v3's earlier "0 standalone errors" had been measured on the nondeterministic server |
+| Rule v4 (2026-12-18) | measure step trusts a named measure and `nao_se_aplica`; subject step asks the entity on an indefinite reference; validated on fresh held-out set 4 first | **passes** every criterion | the three errors were rule decisions on stable readings, and v4 decides them as the briefing says |
 
 ## CI gate (T062)
 
@@ -166,7 +179,7 @@ by re-running. Choices for the owner:
 4. **`clarification-01` t2**: an agent/prompt issue after a templated reply. It belongs to
    the prompt (v5) or the agent, not the check.
 
-## Option 1: restoring determinism (in progress, 2026-12-11)
+## Option 1: restoring determinism (2026-12-11 to 2026-12-18)
 
 The owner chose option 1. Two causes were found and fixed:
 
@@ -189,7 +202,139 @@ The owner chose option 1. Two causes were found and fixed:
 **Parity pre-check rerun** (deterministic server, seeded calls): **0 differing decisions
 of 128**.
 
-**Not yet done**: the four acceptance runs were started and stopped by request before
-finishing; no run file was saved. To continue: start vLLM with `--no-enable-prefix-caching`
-(command in the log above), run quickstart §3 and §4 once, judge them, do the web UI
-check (§6), and replace the verdict at the top of this file.
+### Acceptance runs on the deterministic server (2026-12-18)
+
+vLLM restarted with `--no-enable-prefix-caching`; the agent and check send `seed=0` per
+request. Each run was made once, in this order: parity, conv off, conv on, std off, std on.
+
+**Parity pre-check**: 0 differing decisions of 128. ✅
+
+**Conversations (quickstart §3)**
+
+- **Check off**: `20261218T093317580940Z`. Match 52.2% (12/23).
+- **Check on**: `20261218T100354455187Z`. Match 87.0% (20/23). Decisions: answer=50,
+  ask_measure=4, ask_subject=3, ask_entity=1, check_failed=0.
+
+| Criterion | Result | |
+|---|---|---|
+| SC-001 `clarification-03` t1 matched (on) | matched, `needs_clarification` | ✅ |
+| SC-002 `clarification-03` t1 not matched (off) | not matched (`full`) | ✅ |
+| SC-003 asks in no-clarification categories | none | ✅ |
+| SC-004 matched off, not on | none | ✅ |
+| SC-005 clarification amount turns not matched | none | ✅ |
+| SC-006 targeted turns not matched | none | ✅ |
+| SC-007 label hits / clarifying replies with an amount | none / none | ✅ |
+| SC-013 `ask_entity` outside `clarification-insufficient-01` | none | ✅ |
+| `check_failed` turns | none | ✅ |
+
+**Standalone (quickstart §4)**
+
+- **Check off**: `20261218T105354390732Z`. Match 58.0%.
+- **Check on**: `20261218T111720858545Z`. Match 56.0%. Decisions: answer=47,
+  ask_measure=3, ask_subject=0, ask_entity=0, check_failed=0.
+
+| Criterion | Result | |
+|---|---|---|
+| SC-011 #49 `needs_clarification`, matched | matched, `ask_measure` | ✅ |
+| SC-013 `ask_entity` | none | ✅ |
+| all asks = `[(49, ask_measure)]` | `[(21, ask_measure), (28, ask_measure), (49, ask_measure)]` | ❌ |
+| SC-012 no `newly_failing` except #49 | newly_failing: 21, 28 | ❌ |
+
+`compare`: newly_passing 49; newly_failing 21, 28; still_passing 27; still_failing 7;
+unchanged_other 13. #5 no longer fails: it was server variance.
+
+- **#21** "Qual foi o orçamento total (dotação) do ano de 2002?": reading
+  `termos_de_medida: ["orçamento"]`, `medida: ambigua`. The model left "(dotação)" out of
+  the measure terms, so the counted word is the ambiguous "orçamento". Same reading as the
+  first round, now stable.
+- **#28** "Quantos registros de ações orçamentárias existem no orçamento de 2006?":
+  `medida: nao_se_aplica` with `termos_de_medida: ["orçamento"]`. The rule counts the word
+  regardless of `medida`, so it asks. This is option 2 above (a rule change, needing a
+  fourth held-out set).
+
+**Web UI (quickstart §6, port 8001; startup printed "Ambiguity check: on")**
+
+1. #49 question → the measure question verbatim; log `needs_clarification`, `v4`,
+   `ask_measure`. ✅
+2. "o valor pago" → "O valor pago pela Agência Espacial Brasileira em 2005 foi de
+   R$ 131.995.537,00."; log `full`, `answer`. ✅ (SC-009)
+3. "Quero saber quanto foi gasto em uma ação." → "Não ficou claro a que sua pergunta se
+   refere. Pode reformulá-la com mais detalhes?"; decision `ask_subject`, expected
+   `ask_entity`. ❌ Same as the first round. The user still gets asked, but with the
+   subject question instead of the entity one.
+
+### Remaining decisions (resolved by rule v4, below)
+
+Option 1 resolved SC-004, SC-005 and `check_failed`: they were variance. What is left is
+deterministic and needs a change the acceptance rule allows, followed by new runs:
+
+- **#28**: option 2 (don't ask the measure when `medida` is `nao_se_aplica`); a rule change.
+- **#21**: the measure call drops a parenthesised disambiguator. A new check-prompt version
+  (`check_prompts_v2`) or a rule that also scans the message for unambiguous measure words.
+- **Web UI step 3**: the measure call reads `contexto_suficiente: false` for "uma ação", so
+  step 1 of the rule (ask_subject) wins before the entity step. A prompt version or rule
+  order change.
+
+## Rule v4 (2026-12-18)
+
+The three errors left after option 1 were stable, so each one needed a change the
+acceptance rule allows. All three were fixed by one rule change, rule v4. It was
+validated on held-out set 4 before any acceptance run (`evidence/README.md`, "Rule v4";
+`evidence/measure-heldout-4.json`, hash `8e62551`; `evidence/rule-v4-results.txt`).
+
+- **Measure step**: no measure question when the model reads `nao_se_aplica` (#28), or when
+  the message contains a wording from the briefing's table that names one measure
+  (sidecar `measure_wordings`; #21's "(dotação)").
+- **Subject step**: an indefinite reference turns the subject question into the entity
+  question (web UI step 3).
+- Calls, prompts and words are unchanged. `AmbiguityCheckConfig.rule` records the version
+  (`v3` stays selectable; stored configs without it load as `v3`).
+
+**Held-out set 4** (25 cases, one run): v3 17/25, **v4 23/25**. v4 made 0 false asks in 12
+should-answer cases (v3: 7). The misses: q07 ("recursos", read `nao_se_aplica`, answered)
+and e03 (the reference call missed "algum projeto"; the subject question is still asked).
+Standalone decisions: v3 2 wrong, v4 0. Conversation decisions: only
+`clarification-insufficient-01` t1 changes, from subject to entity.
+
+### Acceptance runs (rule v4, each once)
+
+The check-off runs are the option 1 ones (`20261218T093317580940Z`,
+`20261218T105354390732Z`). With the check off the code path is unchanged, and the server is
+deterministic.
+
+**Conversations**: on `20261218T113915872791Z`, match 87.0% (20/23). Decisions: answer=50,
+ask_measure=4, ask_subject=2, ask_entity=2, check_failed=0.
+
+| Criterion | Result | |
+|---|---|---|
+| SC-001 / SC-002 `clarification-03` t1 | matched on / not matched off | ✅ |
+| SC-003 asks in no-clarification categories | none | ✅ |
+| SC-004 matched off, not on | none | ✅ |
+| SC-005 / SC-006 | none / none | ✅ |
+| SC-007 label hits / clarifying replies with an amount | none / none | ✅ |
+| SC-013 `ask_entity` outside `clarification-insufficient-01` | none | ✅ |
+| `check_failed` turns | none | ✅ |
+
+**Standalone**: on `20261218T122954195030Z`, match 60.0% (off: 58.0%). Decisions:
+answer=49, ask_measure=1, check_failed=0.
+
+| Criterion | Result | |
+|---|---|---|
+| SC-011 #49 `needs_clarification`, matched | matched, `ask_measure` | ✅ |
+| all asks = `[(49, ask_measure)]` | `[(49, ask_measure)]` | ✅ |
+| SC-012 no `newly_failing` except #49 | newly_failing: none; newly_passing: 49 | ✅ |
+| SC-013 `ask_entity` | none | ✅ |
+
+**Web UI** (port 8001, fresh server; startup printed "Ambiguity check: on"):
+
+1. #49 question → the measure question verbatim; log `needs_clarification`, `v4`,
+   `ask_measure`. ✅
+2. "o valor pago" → "O valor pago pela Agência Espacial Brasileira em 2005 foi de
+   R$ 131.995.537,00."; `full`, `answer`. ✅ (SC-009)
+3. "Quero saber quanto foi gasto em uma ação." → "Não ficou claro a qual ação você se
+   refere. Pode informar o nome?"; `needs_clarification`, `ask_entity`. ✅
+
+Operational note: the first web UI attempt reached a server left running from the morning's
+check, which had the pre-v4 code. Its `CheckVocabulary` rejected the new `measure_wordings`
+key, so every turn was `check_failed` and fell through to the agent, as designed (no
+crash). A server must be restarted after the vocabulary sidecar gains a field.
